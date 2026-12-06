@@ -9,7 +9,6 @@ import '../widgets/responsive_layout.dart';
 
 class BillerFormScreen extends StatefulWidget {
   const BillerFormScreen({super.key, this.biller});
-
   final BillerModel? biller;
 
   @override
