@@ -58,8 +58,12 @@ String billsEmptyMessage({
   required bool showUnpaid,
   required List<BillModel> allBills,
   required List<BillModel> visibleBills,
+  bool extraFilters = false,
 }) {
   final q = search.trim();
+  if (extraFilters && visibleBills.isEmpty) {
+    return 'No bills found matching your filters.';
+  }
   if (q.isNotEmpty && visibleBills.isEmpty) return AppMessages.noBillsFound;
   if (showUnpaid) {
     return visibleBills.isEmpty ? AppMessages.noUnpaidBills : '';

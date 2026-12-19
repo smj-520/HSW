@@ -86,6 +86,22 @@ class BillService {
     return list;
   }
 
+  List<BillModel> filterBills({
+    required List<BillModel> billList,
+    String searchText = '',
+    String? categoryId,
+    DateTime? fromDate,
+    DateTime? toDate,
+  }) {
+    return applyBillSearchAndFilters(
+      billList: billList,
+      searchText: searchText,
+      categoryId: categoryId,
+      fromDate: fromDate,
+      toDate: toDate,
+    );
+  }
+
   Future<void> addBill({
     required String uid,
     required String name,
@@ -98,6 +114,10 @@ class BillService {
     if (amountBaisa <= 0) {
       return Future.error(ArgumentError('Enter an amount greater than 0'));
     }
+    final resolvedCategory = normalizeExpenseCategoryId(category ?? name);
+    if (isCategoryUnavailable(resolvedCategory)) {
+      return Future.error(ArgumentError('This category is no longer available.'));
+    }
     final trimmed = name.trim();
     final row = <String, Object>{
       'userId': uid,
@@ -108,7 +128,7 @@ class BillService {
       'status': 'unpaid',
       'note': note.trim(),
       'kind': billKindFromName(trimmed).name,
-      'category': normalizeExpenseCategoryId(category ?? trimmed),
+      'category': resolvedCategory,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
     };
     final linked = billerId?.trim() ?? '';
@@ -218,4 +238,90 @@ class BillService {
     if (raw.isEmpty) return 0;
     return int.tryParse(raw) ?? double.tryParse(raw)?.round() ?? 0;
   }
+}
+
+List<BillModel> applyBillSearchAndFilters({
+  required List<BillModel> billList,
+  String searchText = '',
+  String? categoryId,
+  DateTime? fromDate,
+  DateTime? toDate,
+}) {
+  final q = searchText.trim().toLowerCase();
+  var list = q.isEmpty
+      ? billList
+      : [
+          for (final bill in billList)
+            if (bill.name.toLowerCase().contains(q)) bill,
+        ];
+  final wanted = (categoryId ?? '').trim();
+  if (wanted.isNotEmpty) {
+    final cat = normalizeExpenseCategoryId(wanted);
+    list = [
+      for (final bill in list)
+        if ((bill.category ?? '').trim().isNotEmpty &&
+            normalizeExpenseCategoryId(bill.category) == cat)
+          bill,
+    ];
+  }
+  if (fromDate != null || toDate != null) {
+    final startRaw = fromDate ?? toDate!;
+    final endRaw = toDate ?? fromDate!;
+    final start = DateTime(startRaw.year, startRaw.month, startRaw.day);
+    final end = DateTime(endRaw.year, endRaw.month, endRaw.day);
+    list = [
+      for (final bill in list)
+        if (!DateTime(bill.dueDate.year, bill.dueDate.month, bill.dueDate.day)
+                .isBefore(start) &&
+            !DateTime(bill.dueDate.year, bill.dueDate.month, bill.dueDate.day)
+                .isAfter(end))
+          bill,
+    ];
+  }
+  return list;
+}
+
+List<BillModel> applyPaymentHistoryFilters({
+  required List<BillModel> billList,
+  String? categoryId,
+  DateTime? fromDate,
+  DateTime? toDate,
+  bool newestFirst = true,
+}) {
+  var list = [for (final bill in billList) if (bill.isPaid) bill];
+  final wanted = (categoryId ?? '').trim();
+  if (wanted.isNotEmpty) {
+    final cat = normalizeExpenseCategoryId(wanted);
+    list = [
+      for (final bill in list)
+        if ((bill.category ?? '').trim().isNotEmpty &&
+            normalizeExpenseCategoryId(bill.category) == cat)
+          bill,
+    ];
+  }
+  if (fromDate != null || toDate != null) {
+    final startRaw = fromDate ?? toDate!;
+    final endRaw = toDate ?? fromDate!;
+    final start = DateTime(startRaw.year, startRaw.month, startRaw.day);
+    final end = DateTime(endRaw.year, endRaw.month, endRaw.day);
+    list = [
+      for (final bill in list)
+        if (!DateTime(
+              bill.paymentDate.year,
+              bill.paymentDate.month,
+              bill.paymentDate.day,
+            ).isBefore(start) &&
+            !DateTime(
+              bill.paymentDate.year,
+              bill.paymentDate.month,
+              bill.paymentDate.day,
+            ).isAfter(end))
+          bill,
+    ];
+  }
+  list.sort((a, b) {
+    final cmp = a.paymentDate.compareTo(b.paymentDate);
+    return newestFirst ? -cmp : cmp;
+  });
+  return list;
 }

@@ -1,5 +1,7 @@
 import 'package:firebase_database/firebase_database.dart';
 
+import '../utils/email_uniqueness.dart';
+
 class UserProfileRepository {
   UserProfileRepository({FirebaseDatabase? database})
       : _users = (database ?? FirebaseDatabase.instance).ref('users');
@@ -15,10 +17,14 @@ class UserProfileRepository {
     required String phoneE164,
     required String countryIso,
     required String role,
-  }) {
-    return _users.child(uid).set({
+  }) async {
+    final normalized = normalizeAccountEmail(email);
+    if (await emailTakenInDatabase(normalized, exceptUid: uid)) {
+      throw StateError(kEmailAlreadyRegistered);
+    }
+    await _users.child(uid).set({
       'displayName': displayName,
-      'email': email,
+      'email': normalized,
       'phoneE164': phoneE164,
       'countryIso': countryIso,
       'role': role,
@@ -28,8 +34,32 @@ class UserProfileRepository {
     });
   }
 
-  Future<void> touchLastLogin(String uid) {
-    return _users.child(uid).update({
+  Future<bool> emailTakenInDatabase(
+    String email, {
+    String? exceptUid,
+  }) async {
+    final key = normalizeAccountEmail(email);
+    if (key.isEmpty) return false;
+    try {
+      final snapshot = await _users.get();
+      final value = snapshot.value;
+      if (value is! Map) return false;
+      var taken = false;
+      value.forEach((id, dynamic raw) {
+        if (taken || raw is! Map) return;
+        if (exceptUid != null && id.toString() == exceptUid) return;
+        final row = raw.map((k, dynamic v) => MapEntry(k.toString(), v));
+        final stored = normalizeAccountEmail(row['email']?.toString() ?? '');
+        if (stored == key) taken = true;
+      });
+      return taken;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> touchLastLogin(String uid) async {
+    await _users.child(uid).update({
       'lastLoginAt': _isoUtcNow(),
     });
   }
@@ -82,6 +112,20 @@ class UserProfileRepository {
       );
     }
     return null;
+  }
+
+  Future<void> setLowBalanceBaisa(String uid, int baisa) {
+    return _users.child(uid).update({
+      'lowBalanceBaisa': baisa,
+      'updatedAt': _isoUtcNow(),
+    });
+  }
+
+  Future<void> setNotificationsEnabled(String uid, bool enabled) {
+    return _users.child(uid).update({
+      'notificationsEnabled': enabled,
+      'updatedAt': _isoUtcNow(),
+    });
   }
 
   Future<void> updateProfileBasics({

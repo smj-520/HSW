@@ -36,6 +36,34 @@ const String _groceries =
 const String _emergency =
     '<svg viewBox="0 0 24 24"><path d="M6 18V12a6 6 0 0 1 12 0V18Z" fill="#fff"/><rect x="4" y="18" width="16" height="3" rx="1.2" fill="#fff"/><path d="M9.5 12a2.5 2.5 0 0 1 2.5-2.5" stroke="{{C}}" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M12 2v2M4.5 5l1.5 1.5M19.5 5L18 6.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
+const String _custom =
+    '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3" fill="#fff"/><path d="M8 5v3H5M16 5v3h3" stroke="{{C}}" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="13" r="2.4" fill="{{C}}"/></svg>';
+
+const String _star =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3.2l2.5 6.3 6.8.6-5.2 4.6 1.6 6.6L12 17.6 6.3 21.3l1.6-6.6L2.7 10.1l6.8-.6Z"/></svg>';
+const String _bolt =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M13.2 2 5 13.2h6l-1.4 8.8L19 10.8h-6Z"/></svg>';
+const String _leaf =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M20 4C12 4 5 9 5 16c0 2.4 1.4 4.6 4 5.5C7 14 12 9 20 8c-2 5-6 8-11 9.2 3.4 1.6 7.8.8 10.4-2.4C22.2 12 22 6 20 4Z"/></svg>';
+const String _flame =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 2s5 5 5 10a5 5 0 1 1-10 0c0-2 2-5 3-6-1 4 2 5 2 5-2-5 0-9 0-9Z"/></svg>';
+const String _moon =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M14 3a8.5 8.5 0 1 0 7 12.8A8.5 8.5 0 0 1 14 3Z"/></svg>';
+const String _cloud =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M8 18h9.5A4.5 4.5 0 0 0 18 9.1 6 6 0 0 0 6.4 11 4 4 0 0 0 8 18Z"/></svg>';
+const String _gem =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M7 4h10l4 6-9 11L3 10Z"/><path d="M7 4 3 10h18L17 4" stroke="{{C}}" stroke-width="1.2" fill="none"/></svg>';
+const String _heart =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 20S4 14.2 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 14.2 12 20 12 20Z"/></svg>';
+const String _music =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M9 19a3 3 0 1 1 0-2V8l10-2v9a3 3 0 1 1-2 2.8V8.7L11 10v9Z"/></svg>';
+const String _compass =
+    '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#fff"/><path fill="{{C}}" d="M12 7.5 15.5 15 12 13.2 8.5 15Z"/></svg>';
+const String _paw =
+    '<svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="2.1" fill="#fff"/><circle cx="16" cy="8" r="2.1" fill="#fff"/><circle cx="5.8" cy="13" r="2" fill="#fff"/><circle cx="18.2" cy="13" r="2" fill="#fff"/><ellipse cx="12" cy="16.5" rx="4" ry="3.2" fill="#fff"/></svg>';
+const String _umbrella =
+    '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9Z"/><path d="M12 12v6.2a2.2 2.2 0 0 0 4.2.8" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>';
+
 const Map<String, String> kCategoryIconSvgs = {
   'hostel_fees': _hostelFees,
   'mess_food': _messFood,
@@ -49,16 +77,50 @@ const Map<String, String> kCategoryIconSvgs = {
   'gifts_family': _giftsFamily,
   'groceries': _groceries,
   'emergency': _emergency,
-
+  'custom': _custom,
+  'star': _star,
+  'bolt': _bolt,
+  'leaf': _leaf,
+  'flame': _flame,
+  'moon': _moon,
+  'cloud': _cloud,
+  'gem': _gem,
+  'heart': _heart,
+  'music': _music,
+  'compass': _compass,
+  'paw': _paw,
+  'umbrella': _umbrella,
 };
 
 String categoryIconKey(String categoryId) {
+  final raw = categoryId.trim().toLowerCase();
+  if (kCategoryIconSvgs.containsKey(raw)) return raw;
+  final cat = expenseCategoryById(raw);
+  if (cat != null) {
+    final stored = cat.resolvedIconKey.trim().toLowerCase();
+    if (kCategoryIconSvgs.containsKey(stored)) return stored;
+    if (kCategoryIconSvgs.containsKey(cat.id)) return cat.id;
+  }
   final key = normalizeExpenseCategoryId(categoryId);
-  assert(
-    kCategoryIconSvgs.containsKey(key),
-    'No icon for category id: $categoryId (key: $key)',
-  );
-  return key;
+  if (kCategoryIconSvgs.containsKey(key)) return key;
+  if (cat != null || isCustomExpenseCategoryId(raw)) {
+    const pool = [
+      'star',
+      'bolt',
+      'leaf',
+      'flame',
+      'moon',
+      'cloud',
+      'gem',
+      'heart',
+      'music',
+      'compass',
+      'paw',
+      'umbrella',
+    ];
+    return pool[raw.hashCode.abs() % pool.length];
+  }
+  return 'star';
 }
 
 String categoryIconSvg(String categoryId) {

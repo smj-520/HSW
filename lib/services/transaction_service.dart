@@ -17,8 +17,17 @@ class TransactionService {
     value.forEach((key, dynamic raw) {
       if (raw is! Map) return;
       final row = raw.map((k, dynamic v) => MapEntry(k.toString(), v));
-      final type = (row['kind'] as String?)?.trim().toLowerCase() ?? '';
-      if (type != 'income' && type != 'expense' && type != 'saving') return;
+      var type = (row['kind'] as String?)?.trim().toLowerCase() ?? '';
+      final direction = row['direction']?.toString().trim().toLowerCase() ?? '';
+      if (type == 'saving' && direction == 'withdrawal') {
+        type = 'saving_withdrawal';
+      }
+      if (type != 'income' &&
+          type != 'expense' &&
+          type != 'saving' &&
+          type != 'saving_withdrawal') {
+        return;
+      }
       final amountBaisa = _asInt(row['amountBaisa']);
       if (amountBaisa <= 0) return;
       final note = row['note']?.toString().trim() ?? '';
@@ -78,6 +87,7 @@ class TransactionService {
   String _fallbackTitle(String type) {
     if (type == 'income') return 'Income';
     if (type == 'saving') return 'Saving';
+    if (type == 'saving_withdrawal') return 'Withdrawal';
     return 'Expense';
   }
 

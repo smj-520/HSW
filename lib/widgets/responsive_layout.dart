@@ -70,13 +70,20 @@ class ResponsiveContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: responsiveContentMaxWidth(w)),
-        child: child,
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final h = constraints.maxHeight;
+        final maxW = responsiveContentMaxWidth(w);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: maxW.clamp(0, w),
+            height: h.isFinite && h > 0 ? h : null,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

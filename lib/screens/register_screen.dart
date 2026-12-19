@@ -6,6 +6,7 @@ import '../navigation/app_transitions.dart';
 import '../services/app_i18n.dart';
 import '../services/auth_error_messages.dart';
 import '../services/user_profile_repository.dart';
+import '../utils/email_uniqueness.dart';
 import '../utils/form_validators.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/auth_widgets.dart';
@@ -95,11 +96,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     final email = FormValidators.normalizeEmail(_email.text);
+    try {
+      await _ensureEmailAvailable(email);
+    } on OtpException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
     final rawPhone = _phone.text.trim().replaceAll(RegExp(r'[\s-]'), '');
     late final String e164;
     try {
       e164 = PhoneNumber.parse(rawPhone, callerCountry: iso).international;
     } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -149,6 +158,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
+  Future<void> _ensureEmailAvailable(String email) async {
+    final normalized = normalizeAccountEmail(email);
+    if (await _profileRepo.emailTakenInDatabase(normalized)) {
+      throw OtpException(OtpError.sendFailed, kEmailAlreadyRegistered);
+    }
+  }
+
   Future<void> _createFirebaseAccount({
     required String email,
     required String password,
@@ -156,6 +172,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     required String e164,
   }) async {
     try {
+    await _ensureEmailAvailable(email);
     final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
       email: email,
       password: password,
@@ -176,6 +193,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         await user.delete();
       } catch (_) {}
       if (!mounted) return;
+      if (e is StateError && e.message == kEmailAlreadyRegistered) {
+        throw OtpException(OtpError.sendFailed, kEmailAlreadyRegistered);
+      }
       throw OtpException(
         OtpError.sendFailed,
         AppI18n.ts(

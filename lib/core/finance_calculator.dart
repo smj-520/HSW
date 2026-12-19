@@ -24,7 +24,7 @@ class CalcTx {
   factory CalcTx.fromFinance(FinanceTransaction tx) {
     return CalcTx(
       id: tx.id,
-      kind: tx.kind.name,
+      kind: tx.kind.storageName,
       amountBaisa: tx.amountBaisa,
       date: tx.createdAt,
       category: tx.category,

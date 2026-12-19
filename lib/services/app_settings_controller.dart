@@ -7,12 +7,15 @@ class AppSettingsController extends ChangeNotifier {
 
   static const _kLocale = 'app_locale';
   static const _kTheme = 'app_theme_mode';
+  static const _kNotificationSound = 'notification_sound_enabled';
 
   ThemeMode _themeMode = ThemeMode.light;
   Locale _locale = const Locale('en');
+  bool _notificationSoundEnabled = true;
 
   ThemeMode get themeMode => _themeMode;
   Locale get locale => _locale;
+  bool get notificationSoundEnabled => _notificationSoundEnabled;
 
   bool get isDark => _themeMode == ThemeMode.dark;
   bool get isArabic => _locale.languageCode == 'ar';
@@ -29,6 +32,7 @@ class AppSettingsController extends ChangeNotifier {
     } else if (theme == 'light') {
       _themeMode = ThemeMode.light;
     }
+    _notificationSoundEnabled = prefs.getBool(_kNotificationSound) ?? true;
   }
 
   void setThemeMode(ThemeMode mode) {
@@ -46,6 +50,13 @@ class AppSettingsController extends ChangeNotifier {
     _persist();
   }
 
+  Future<void> setNotificationSoundEnabled(bool enabled) async {
+    if (_notificationSoundEnabled == enabled) return;
+    _notificationSoundEnabled = enabled;
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -54,6 +65,7 @@ class AppSettingsController extends ChangeNotifier {
         _kTheme,
         _themeMode == ThemeMode.dark ? 'dark' : 'light',
       );
+      await prefs.setBool(_kNotificationSound, _notificationSoundEnabled);
     } catch (_) {}
   }
 }

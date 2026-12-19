@@ -69,6 +69,7 @@ apps_script/*.json
 .env.*
 **/.env
 **/.env.*
+lib/config/gemini_local.dart
  
 # Local configuration and credentials
 *.jks

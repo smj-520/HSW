@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import '../models/home_finance_data.dart';
 import '../services/app_i18n.dart';
+import '../services/finance_repository.dart';
 import '../theme/app_colors.dart';
 import '../utils/app_messages.dart';
 import '../utils/formatters.dart';
+import '../utils/spending_category_chart.dart';
 import '../utils/wallet_tc_logic.dart';
 import '../models/report_model.dart';
 import '../services/pdf_service.dart';
@@ -12,6 +17,8 @@ import '../services/report_service.dart';
 import '../widgets/report_widgets.dart';
 import '../widgets/transaction_widgets.dart';
 import '../widgets/responsive_layout.dart';
+import '../navigation/app_transitions.dart';
+import './spending_insights_screen.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -29,11 +36,29 @@ class _ReportScreenState extends State<ReportScreen> {
   bool showWeekly = true;
   bool isLoading = true;
   String errorMessage = '';
+  StreamSubscription<HomeFinanceData>? _financeSub;
 
   @override
   void initState() {
     super.initState();
+    _bind();
+  }
+
+  @override
+  void dispose() {
+    _financeSub?.cancel();
+    super.dispose();
+  }
+
+  void _bind() {
     loadReport();
+    final uid = sessionUid();
+    if (uid == null) return;
+    _financeSub?.cancel();
+    _financeSub = FinanceRepository().watch(uid).listen((_) {
+      if (!mounted) return;
+      loadReport(spinner: false);
+    });
   }
 
   String? sessionUid() {
@@ -41,7 +66,7 @@ class _ReportScreenState extends State<ReportScreen> {
     return FirebaseAuth.instance.currentUser?.uid;
   }
 
-  Future<void> loadReport() async {
+  Future<void> loadReport({bool spinner = true}) async {
     final uid = sessionUid();
     if (uid == null) {
       setState(() {
@@ -50,10 +75,12 @@ class _ReportScreenState extends State<ReportScreen> {
       });
       return;
     }
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
+    if (spinner) {
+      setState(() {
+        isLoading = true;
+        errorMessage = '';
+      });
+    }
     try {
       final next = showWeekly
           ? await _reportService.buildWeeklyReport(uid: uid, anchor: weekAnchor)
@@ -160,6 +187,10 @@ class _ReportScreenState extends State<ReportScreen> {
                     onMonthly: pickMonthly,
                   ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: _insightsEntryCard(),
+                ),
                 if (current != null)
                   PeriodSwitcher(
                     label: periodLabel(current),
@@ -231,7 +262,11 @@ class _ReportScreenState extends State<ReportScreen> {
         ),
         const SizedBox(height: 20),
         Text(
-          AppI18n.t(context, en: 'Expenses by category', ar: 'المصروفات حسب الفئة'),
+          AppI18n.t(
+            context,
+            en: 'Spending & savings by category',
+            ar: 'الإنفاق والادخار حسب الفئة',
+          ),
           style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 16,
@@ -243,7 +278,9 @@ class _ReportScreenState extends State<ReportScreen> {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
           decoration: FinanceSurface.card(context),
-          child: CategoryChart(categoryTotals: report.categoryTotals),
+          child: CategoryChart(
+            items: spendingAndSavingsByCategory(report.transactions),
+          ),
         ),
         const SizedBox(height: 20),
         Text(
@@ -279,6 +316,72 @@ class _ReportScreenState extends State<ReportScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _insightsEntryCard() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          Navigator.of(context).push(
+            AppTransitions.fadeSlideSheet(
+              const SpendingInsightsScreen(),
+              routeName: '/reports/spending-insights',
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(18),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF6E8),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE2A03A), width: 1.4),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: Color(0xFFE2A03A),
+                size: 32,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppI18n.t(
+                        context,
+                        en: 'Spending Insights',
+                        ar: 'رؤى الإنفاق',
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      AppI18n.t(
+                        context,
+                        en: 'Smart Spending Anomaly Detection',
+                        ar: 'كشف أنماط الإنفاق غير المعتادة',
+                      ),
+                      style: TextStyle(
+                        color: FinanceSurface.muted(context),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFFE2A03A)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

@@ -34,6 +34,8 @@ dependencies:
   permission_handler: ^12.0.1
   flutter_local_notifications: ^18.0.1
   timezone: ^0.10.1
+  audioplayers: ^6.5.1
+  firebase_ai: ^4.0.0
 
 dev_dependencies:
   flutter_test:
@@ -48,4 +50,9 @@ flutter:
   assets:
     - assets/branding/splash_wallet_hero.png
     - assets/branding/onboarding_hero.png
+    - assets/branding/onboarding_welcome.png
+    - assets/branding/onboarding_track.jpg
+    - assets/branding/onboarding_budget.png
     - assets/branding/about_hero.jpg
+    - assets/sounds/alert.wav
+    - assets/faq.json

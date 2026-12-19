@@ -3,9 +3,14 @@ import '../constants/biller_categories.dart';
 import '../models/admin_models.dart';
 import '../services/admin_services.dart';
 import '../services/app_i18n.dart';
+import '../services/category_catalog.dart';
+import '../theme/app_colors.dart';
 import '../utils/admin_logic.dart';
+import '../constants/categories.dart';
 import '../widgets/category_icon.dart';
+import '../widgets/category_status.dart';
 import '../widgets/responsive_layout.dart';
+import 'admin_category_screen.dart';
 
 class BillerFormScreen extends StatefulWidget {
   const BillerFormScreen({super.key, this.biller});
@@ -33,12 +38,36 @@ class _BillerFormScreenState extends State<BillerFormScreen> {
       _name.text = old.name;
       _categoryId = resolveBillerCategoryId(old.category);
     }
+    CategoryCatalog.instance.addListener(_onCatalog);
+    CategoryCatalog.instance.start();
+  }
+
+  void _onCatalog() {
+    if (!mounted) return;
+    setState(() {
+      if (_categoryId != null && !isAllowedBillerCategory(_categoryId)) {
+        _categoryId = resolveBillerCategoryId(_categoryId);
+      }
+    });
   }
 
   @override
   void dispose() {
+    CategoryCatalog.instance.removeListener(_onCatalog);
     _name.dispose();
     super.dispose();
+  }
+
+  Future<void> _openAddCategory() async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (context) => const AdminCategoryScreen()),
+    );
+    if (!mounted) return;
+    setState(() {
+      if (id != null && id.isNotEmpty) {
+        _categoryId = id;
+      }
+    });
   }
 
   Future<void> saveBiller() async {
@@ -153,7 +182,9 @@ class _BillerFormScreenState extends State<BillerFormScreen> {
                       ),
                     ),
                     items: [
-                      for (final option in kBillerCategories)
+                      for (final option in billerCategoryOptionsForSelection(
+                        currentId: _categoryId,
+                      ))
                         DropdownMenuItem(
                           value: option.id,
                           child: Row(
@@ -165,13 +196,14 @@ class _BillerFormScreenState extends State<BillerFormScreen> {
                               ),
                               const SizedBox(width: 10),
                               Flexible(
-                                child: Text(
-                                  AppI18n.t(
+                                child: CategoryNameLine(
+                                  name: AppI18n.t(
                                     context,
                                     en: option.en,
                                     ar: option.ar,
                                   ),
-                                  overflow: TextOverflow.ellipsis,
+                                  categoryId: option.id,
+                                  maxLines: 1,
                                 ),
                               ),
                             ],
@@ -180,7 +212,13 @@ class _BillerFormScreenState extends State<BillerFormScreen> {
                     ],
                     onChanged: isLoading
                         ? null
-                        : (id) => setState(() => _categoryId = id),
+                        : (id) {
+                            if (isCategoryUnavailable(id)) {
+                              showCategoryUnavailableMessage(context);
+                              return;
+                            }
+                            setState(() => _categoryId = id);
+                          },
                     validator: (value) {
                       if (value == null ||
                           !isAllowedBillerCategory(value)) {
@@ -192,6 +230,24 @@ class _BillerFormScreenState extends State<BillerFormScreen> {
                       }
                       return null;
                     },
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: isLoading ? null : _openAddCategory,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(
+                        AppI18n.t(
+                          context,
+                          en: 'Add New Category',
+                          ar: 'إضافة فئة جديدة',
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.homeAccent,
+                      ),
+                    ),
                   ),
                   if (errorMessage.isNotEmpty) ...[
                     const SizedBox(height: 12),

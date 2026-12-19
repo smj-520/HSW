@@ -3,6 +3,7 @@ import '../constants/admin_home.dart';
 import '../services/app_i18n.dart';
 import '../services/admin_services.dart';
 import '../widgets/admin_card.dart';
+import '../widgets/admin_widgets.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/blocked_account_guard.dart';
 import './admin_report_screen.dart';
@@ -76,21 +77,24 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   Widget homePage() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final twoCols = constraints.maxWidth >= 600;
-        final maxDash = twoCols ? 680.0 : 440.0;
-        final pad = twoCols ? 28.0 : 20.0;
-        final scheme = Theme.of(context).colorScheme;
-        return ListView(
-          padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxDash),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+    final width = MediaQuery.sizeOf(context).width;
+    final twoCols = width >= 600;
+    final maxDash = twoCols ? 680.0 : 440.0;
+    final pad = twoCols ? 28.0 : 20.0;
+    final scheme = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: IgnorePointer(child: _AdminHomeDecor()),
+        ),
+        SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(pad, 8, pad, 24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxDash),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                     Text(
                       AppI18n.t(
                         context,
@@ -117,9 +121,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    GridView.count(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
+                    StaticCardGrid(
                       crossAxisCount: twoCols ? 2 : 1,
                       mainAxisSpacing: twoCols ? 16 : 12,
                       crossAxisSpacing: twoCols ? 16 : 12,
@@ -132,11 +134,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                             context,
                             en: 'Manage User',
                             ar: 'إدارة المستخدمين',
-                          ),
-                          subtitle: AppI18n.t(
-                            context,
-                            en: 'Students in the hostel',
-                            ar: 'الطلاب في السكن',
                           ),
                           badge: studentCount == null
                               ? null
@@ -152,13 +149,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           glyphKey: 'biller',
                           title: AppI18n.t(
                             context,
-                            en: 'Manage Biller',
-                            ar: 'إدارة الجهات',
-                          ),
-                          subtitle: AppI18n.t(
-                            context,
-                            en: 'Payment recipients',
-                            ar: 'جهات الدفع',
+                            en: 'Manage Category',
+                            ar: 'إدارة الفئات',
                           ),
                           badge: billerCount == null
                               ? null
@@ -177,11 +169,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                             en: 'View Report',
                             ar: 'عرض التقرير',
                           ),
-                          subtitle: AppI18n.t(
-                            context,
-                            en: 'Payments overview',
-                            ar: 'نظرة على المدفوعات',
-                          ),
                           badge: AppI18n.t(
                             context,
                             en: 'This month',
@@ -197,11 +184,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                             en: 'View Feedback',
                             ar: 'عرض الملاحظات',
                           ),
-                          subtitle: AppI18n.t(
-                            context,
-                            en: 'Messages from students',
-                            ar: 'رسائل الطلاب',
-                          ),
                           badge: (newFeedbackCount == null ||
                                   newFeedbackCount == 0)
                               ? null
@@ -214,13 +196,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+            ],
+          ),
+        ),
+      ),
+        ),
+      ],
     );
   }
 
@@ -342,4 +323,210 @@ class _AdminLogoutButtonState extends State<_AdminLogoutButton> {
       ),
     );
   }
+}
+
+class _AdminHomeDecor extends StatelessWidget {
+  const _AdminHomeDecor();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Stack(
+      fit: StackFit.expand,
+      children: [
+        _ShimmerSweep(),
+        _FallingCoinsLayer(),
+      ],
+    );
+  }
+}
+
+class _ShimmerSweep extends StatefulWidget {
+  const _ShimmerSweep();
+
+  @override
+  State<_ShimmerSweep> createState() => _ShimmerSweepState();
+}
+
+class _ShimmerSweepState extends State<_ShimmerSweep>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _linear;
+  late final Animation<double> _sweep;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2800),
+    )..repeat();
+    _linear = CurvedAnimation(parent: _controller, curve: Curves.linear);
+    _sweep = Tween<double>(begin: -1.4, end: 1.4).animate(_linear);
+  }
+
+  @override
+  void dispose() {
+    _linear.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _sweep,
+      builder: (context, _) {
+        return RepaintBoundary(
+          child: CustomPaint(
+            painter: _ShimmerPainter(_sweep.value),
+            child: const SizedBox.expand(),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ShimmerPainter extends CustomPainter {
+  const _ShimmerPainter(this.t);
+
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final band = Rect.fromLTWH(size.width * t, 0, size.width * 0.28, size.height);
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [
+          Color(0x00FFFFFF),
+          Color(0x38FFFFFF),
+          Color(0x00FFFFFF),
+        ],
+      ).createShader(band);
+    canvas.drawRect(band, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShimmerPainter oldDelegate) => oldDelegate.t != t;
+}
+
+class _FallingCoinsLayer extends StatelessWidget {
+  const _FallingCoinsLayer();
+
+  static const _specs = <_CoinSpec>[
+    _CoinSpec(x: 0.06, durationMs: 5400, phase: 0.05, size: 14),
+    _CoinSpec(x: 0.18, durationMs: 7200, phase: 0.42, size: 18),
+    _CoinSpec(x: 0.33, durationMs: 6100, phase: 0.18, size: 12),
+    _CoinSpec(x: 0.47, durationMs: 8000, phase: 0.67, size: 16),
+    _CoinSpec(x: 0.61, durationMs: 4900, phase: 0.29, size: 13),
+    _CoinSpec(x: 0.74, durationMs: 7600, phase: 0.81, size: 17),
+    _CoinSpec(x: 0.88, durationMs: 6500, phase: 0.53, size: 15),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final spec in _specs) _FallingCoin(spec: spec),
+      ],
+    );
+  }
+}
+
+class _CoinSpec {
+  const _CoinSpec({
+    required this.x,
+    required this.durationMs,
+    required this.phase,
+    required this.size,
+  });
+
+  final double x;
+  final int durationMs;
+  final double phase;
+  final double size;
+}
+
+class _FallingCoin extends StatefulWidget {
+  const _FallingCoin({required this.spec});
+
+  final _CoinSpec spec;
+
+  @override
+  State<_FallingCoin> createState() => _FallingCoinState();
+}
+
+class _FallingCoinState extends State<_FallingCoin>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _fall;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: widget.spec.durationMs),
+    );
+    _fall = CurvedAnimation(parent: _controller, curve: Curves.linear);
+    _controller.value = widget.spec.phase;
+    _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _fall.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = widget.spec;
+    return AnimatedBuilder(
+      animation: _fall,
+      builder: (context, child) {
+        final size = MediaQuery.sizeOf(context);
+        final top = -spec.size + (size.height + spec.size * 2) * _fall.value;
+        return Stack(
+          children: [
+            Positioned(
+              left: size.width * spec.x,
+              top: top,
+              child: child!,
+            ),
+          ],
+        );
+      },
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.square(spec.size),
+          painter: const _CoinPainter(),
+        ),
+      ),
+    );
+  }
+}
+
+class _CoinPainter extends CustomPainter {
+  const _CoinPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    canvas.drawCircle(center, radius, Paint()..color = const Color(0xFFE2B93C));
+    canvas.drawCircle(
+      center,
+      radius * 0.68,
+      Paint()
+        ..color = const Color(0xFFC9A227)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CoinPainter oldDelegate) => false;
 }

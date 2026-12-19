@@ -114,11 +114,13 @@ class AppBottomNav extends StatelessWidget {
     required this.currentIndex,
     required this.onSelected,
     required this.items,
+    this.addTargetKey,
   });
 
   final int currentIndex;
   final ValueChanged<int> onSelected;
   final List<NavBarItem> items;
+  final Key? addTargetKey;
 
   factory AppBottomNav.admin({
     required BuildContext context,
@@ -142,7 +144,7 @@ class AppBottomNav extends StatelessWidget {
         NavBarItem(
           iconKey: 'biller',
           color: NavColors.biller,
-          label: AppI18n.t(context, en: 'Biller', ar: 'الجهة'),
+          label: AppI18n.t(context, en: 'Category', ar: 'الفئة'),
         ),
         NavBarItem(
           iconKey: 'report',
@@ -162,10 +164,12 @@ class AppBottomNav extends StatelessWidget {
     required BuildContext context,
     required int currentIndex,
     required ValueChanged<int> onSelected,
+    Key? addTargetKey,
   }) {
     return AppBottomNav(
       currentIndex: currentIndex,
       onSelected: onSelected,
+      addTargetKey: addTargetKey,
       items: [
         NavBarItem(
           iconKey: 'home',
@@ -229,13 +233,16 @@ class AppBottomNav extends StatelessWidget {
               children: [
                 for (var i = 0; i < items.length; i++)
                   Expanded(
-                    child: NavTile(
-                      iconKey: items[i].iconKey,
-                      color: items[i].color,
-                      label: items[i].label,
-                      selected: currentIndex == i,
-                      big: items[i].big,
-                      onTap: () => onSelected(i),
+                    child: KeyedSubtree(
+                      key: items[i].big ? addTargetKey : null,
+                      child: NavTile(
+                        iconKey: items[i].iconKey,
+                        color: items[i].color,
+                        label: items[i].label,
+                        selected: currentIndex == i,
+                        big: items[i].big,
+                        onTap: () => onSelected(i),
+                      ),
                     ),
                   ),
               ],

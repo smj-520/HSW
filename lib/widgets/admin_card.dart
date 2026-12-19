@@ -10,8 +10,8 @@ class AdminCard extends StatefulWidget {
     required this.color,
     required this.glyphKey,
     required this.title,
-    required this.subtitle,
     required this.onTap,
+    this.subtitle = '',
     this.badge,
   });
 
@@ -40,22 +40,23 @@ class _AdminCardState extends State<AdminCard> {
     final fill = widget.color.withValues(alpha: 0.10);
     final border = widget.color.withValues(alpha: 0.33);
 
-    return GestureDetector(
-      onTapDown: (_) => _setPressed(true),
-      onTapCancel: () => _setPressed(false),
-      onTapUp: (_) => _setPressed(false),
-      onTap: () {
-        HapticFeedback.lightImpact();
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        scale: _pressed ? 0.97 : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          widget.onTap();
+        },
+        onHighlightChanged: (v) => _setPressed(v),
+        borderRadius: BorderRadius.circular(20),
+        child: AnimatedScale(
+          scale: _pressed ? 0.97 : 1,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(minHeight: 132),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(20),
@@ -91,18 +92,20 @@ class _AdminCardState extends State<AdminCard> {
                   height: 1.2,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                widget.subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurfaceVariant,
-                  height: 1.25,
+              if (widget.subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  widget.subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                    height: 1.25,
+                  ),
                 ),
-              ),
+              ],
               if (widget.badge != null && widget.badge!.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -126,6 +129,7 @@ class _AdminCardState extends State<AdminCard> {
               ],
             ],
           ),
+        ),
         ),
       ),
     );

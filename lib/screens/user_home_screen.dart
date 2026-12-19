@@ -2,19 +2,22 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import '../constants/categories.dart';
-import '../core/finance_calculator.dart';
 import '../models/bill_model.dart';
 import '../models/home_finance_data.dart';
-import '../services/budget_service.dart';
+import '../services/category_catalog.dart';
 import '../navigation/app_transitions.dart';
 import '../services/app_i18n.dart';
+import '../services/analytics_service.dart';
 import '../services/bill_reminder_service.dart';
 import '../services/bill_service.dart';
+import '../services/in_app_notification_service.dart';
+import '../services/notification_preference_service.dart';
+import '../services/app_onboarding_store.dart';
+import '../services/home_tutorial_store.dart';
+import '../services/wallet_alert_service.dart';
 import '../core/transaction_clean_start.dart';
 import '../services/finance_repository.dart';
 import '../services/user_profile_repository.dart';
-import '../utils/finance_math.dart';
 import '../utils/formatters.dart';
 import '../utils/wallet_tc_logic.dart';
 import '../widgets/bills_widgets.dart';
@@ -22,11 +25,16 @@ import './report_screen.dart';
 import './transaction_screen.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/blocked_account_guard.dart';
-import './add_transaction_screen.dart' hide AddBillScreen, ReportScreen;
+import './add_transaction_screen.dart';
+import './notifications_screen.dart';
 import './add_bill_screen.dart';
 import './bills_screen.dart';
+import './app_onboarding_screen.dart';
 import './home_screen.dart';
+import '../widgets/home_tutorial_overlay.dart';
 import './settings_screen.dart';
+import './chat_screen.dart';
+import './savings_screen.dart';
 
 class UserHomeScreen extends StatefulWidget {
   const UserHomeScreen({super.key});
@@ -40,17 +48,38 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   String _firstName = 'there';
   HomeFinanceData _data = HomeFinanceData.empty();
   final _financeRepo = FinanceRepository();
+  final _alerts = WalletAlertService();
   StreamSubscription<HomeFinanceData>? _financeSub;
+  Timer? _notifyDebounce;
+  bool _onboardingChecked = false;
+  bool _showOnboarding = false;
+  bool _showHomeTutorial = false;
+  final _tutorialTargets = HomeTutorialTargets();
 
   @override
   void initState() {
     super.initState();
     _loadFirstName();
-    _listenFinance();
+    _resolveOnboarding();
+    _bindNotificationsThenListen();
+    CategoryCatalog.instance.addListener(_onCatalog);
+    InAppNotificationService.instance.addListener(_onInbox);
+    AnalyticsService().log(AnalyticsService.pageHome);
+  }
+
+  void _onCatalog() {
+    if (mounted) setState(() {});
+  }
+
+  void _onInbox() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    CategoryCatalog.instance.removeListener(_onCatalog);
+    InAppNotificationService.instance.removeListener(_onInbox);
+    _notifyDebounce?.cancel();
     _financeSub?.cancel();
     super.dispose();
   }
@@ -58,6 +87,73 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   User? get _sessionUser {
     if (Firebase.apps.isEmpty) return null;
     return FirebaseAuth.instance.currentUser;
+  }
+
+  Future<void> _resolveOnboarding() async {
+    final uid = _sessionUser?.uid;
+    if (uid == null) {
+      if (mounted) setState(() => _onboardingChecked = true);
+      return;
+    }
+    var show = false;
+    try {
+      show = await AppOnboardingStore.instance.shouldShow(uid);
+    } catch (_) {
+      show = false;
+    }
+    if (!mounted) return;
+    var showTutorial = false;
+    if (!show) {
+      try {
+        showTutorial = await HomeTutorialStore.instance.shouldShow(uid);
+      } catch (_) {
+        showTutorial = false;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _onboardingChecked = true;
+      _showOnboarding = show;
+      _showHomeTutorial = showTutorial;
+    });
+  }
+
+  Future<void> _finishOnboarding() async {
+    final uid = _sessionUser?.uid;
+    if (uid != null) {
+      await AppOnboardingStore.instance.markCompleted(uid);
+    }
+    var showTutorial = false;
+    if (uid != null) {
+      try {
+        showTutorial = await HomeTutorialStore.instance.shouldShow(uid);
+      } catch (_) {
+        showTutorial = false;
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _showOnboarding = false;
+        _showHomeTutorial = showTutorial;
+      });
+    }
+  }
+
+  Future<void> _finishHomeTutorial({required bool skipped}) async {
+    final uid = _sessionUser?.uid;
+    if (uid != null) {
+      await HomeTutorialStore.instance.markFinished(uid, skipped: skipped);
+    }
+    if (mounted) setState(() => _showHomeTutorial = false);
+  }
+
+  Future<void> _bindNotificationsThenListen() async {
+    final uid = _sessionUser?.uid;
+    if (uid != null) {
+      await NotificationPreferenceService.instance.bind(uid);
+    }
+    if (!mounted) return;
+    _listenFinance();
   }
 
   void _listenFinance() {
@@ -76,7 +172,12 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         (data) {
           if (!mounted) return;
           setState(() => _data = data);
-          BillReminderService.instance.rescheduleUnpaid(user.uid);
+          _notifyDebounce?.cancel();
+          _notifyDebounce = Timer(const Duration(milliseconds: 700), () {
+            if (!mounted) return;
+            BillReminderService.instance.rescheduleUnpaid(user.uid);
+            _refreshAlerts(user.uid, data);
+          });
         },
         onError: (_) {
           if (!mounted) return;
@@ -84,6 +185,12 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         },
       );
     }();
+  }
+
+  Future<void> _refreshAlerts(String uid, HomeFinanceData data) async {
+    try {
+      await _alerts.evaluate(uid: uid, data: data);
+    } catch (_) {}
   }
 
   Future<void> _loadFirstName() async {
@@ -153,15 +260,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
                 SnackBar(
                   content: Text(
                     error ??
-                        AppI18n.t(
-                          context,
+                AppI18n.t(
+                  context,
                           en: 'Bill marked as paid',
                           ar: 'تم تعليم الفاتورة كمدفوعة',
                         ),
                   ),
-                ),
-              );
-            },
+              ),
+            );
+          },
           ),
         );
       },
@@ -169,6 +276,15 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
   }
 
   void _openAdd(TransactionKind kind) {
+    if (kind == TransactionKind.saving) {
+      Navigator.of(context).push(
+        AppTransitions.fadeSlideSheet(
+          const SavingsScreen(),
+          routeName: '/savings',
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       AppTransitions.fadeSlideSheet(
         AddTransactionScreen(kind: kind),
@@ -195,59 +311,49 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     );
   }
 
+  Future<void> _openNotifications() async {
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      AppTransitions.fadeSlideSheet(
+        const NotificationsScreen(),
+        routeName: '/notifications',
+      ),
+    );
+  }
+
   void _onNavSelected(int index) {
     if (index == 2) {
       _openAddPicker();
       return;
     }
     setState(() => _index = index);
+    if (index == 0) AnalyticsService().log(AnalyticsService.pageHome);
+    if (index == 1) AnalyticsService().log(AnalyticsService.pageTransactions);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_onboardingChecked) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      );
+    }
+    if (_showOnboarding) {
+      return AppOnboardingScreen(onFinished: _finishOnboarding);
+    }
+
     final pages = <Widget>[
       HomeScreen(
         firstName: _firstName,
         data: _data,
-        onNotificationTap: () async {
-          final overCats = <ExpenseCategory>[];
-          final uid = _sessionUser?.uid;
-          if (uid != null) {
-            try {
-              final list = await BudgetService().loadBudgetList(uid);
-              final calc = FinanceCalculator.fromFinance(_data.transactions);
-              final month = DateTime.now();
-              final budgets = BudgetService().categoryBudgetMap(
-                list.where((b) => sameMonth(b.date ?? DateTime.now(), month)).toList(),
-              );
-              for (final cat in kExpenseCategories) {
-                final budget = budgets[cat.id] ?? 0;
-                if (budget <= 0) continue;
-                if (calc.categoryExpense(cat.id, month) > budget) {
-                  overCats.add(cat);
-                }
-              }
-            } catch (_) {}
-          }
-          if (!mounted) return;
-          final warnings = [
-            for (final cat in overCats)
-              AppI18n.t(
-                context,
-                en: '${cat.label(context)} exceeded the monthly budget',
-                ar: 'تجاوز ${cat.label(context)} الميزانية الشهرية',
-              ),
-          ];
-          Navigator.of(context).push(
-            AppTransitions.fadeSlideSheet(
-              NotificationsScreen(
-                bills: _data.bills,
-                budgetWarnings: warnings,
-              ),
-              routeName: '/notifications',
-            ),
-          );
-        },
+        tutorialTargets: _tutorialTargets,
+        onNotificationTap: _openNotifications,
+        unreadCount: InAppNotificationService.instance.unreadCount,
         onAddExpenseSaved: ({
           required String categoryId,
           required String categoryName,
@@ -273,6 +379,7 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
         },
         onViewAllOverview: () => setState(() => _index = 1),
         onViewAllBills: () {
+          AnalyticsService().log(AnalyticsService.pageBills);
           Navigator.of(context).push(
             MaterialPageRoute(builder: (context) => const BillsScreen()),
           );
@@ -291,23 +398,48 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
     ];
 
     return BlockedAccountGuard(
-      child: Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: KeyedSubtree(
-          key: ValueKey<int>(_index),
-          child: pages[_index],
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+          children: [
+          Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: KeyedSubtree(
+                key: ValueKey<int>(_index),
+                child: pages[_index],
+              ),
+            ),
+            bottomNavigationBar: AppBottomNav.student(
+              context: context,
+              currentIndex: _index,
+              onSelected: _onNavSelected,
+              addTargetKey: _tutorialTargets.add,
+            ),
+            floatingActionButton: (_showHomeTutorial || _index != 0)
+                ? null
+                : FloatingActionButton(
+                    backgroundColor: const Color(0xFF27AE60),
+                    foregroundColor: Colors.white,
+                    tooltip: AppI18n.t(
+                context,
+                      en: 'AI Assistant',
+                      ar: 'المساعد الذكي',
+                    ),
+                    onPressed: () => openHostelChatbot(context),
+                    child: const Icon(Icons.smart_toy_rounded),
+                  ),
+          ),
+          if (_showHomeTutorial && _index == 0)
+            HomeTutorialOverlay(
+              targets: _tutorialTargets,
+              onSkip: () => _finishHomeTutorial(skipped: true),
+              onFinished: () => _finishHomeTutorial(skipped: false),
+            ),
+        ],
       ),
-      bottomNavigationBar: AppBottomNav.student(
-        context: context,
-        currentIndex: _index,
-        onSelected: _onNavSelected,
-      ),
-    ),
     );
   }
 }

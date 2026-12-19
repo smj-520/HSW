@@ -41,32 +41,3 @@ class PrimaryActionButton extends StatelessWidget {
     );
   }
 }
-
-class SecondaryActionButton extends StatelessWidget {
-  const SecondaryActionButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Theme.of(context).colorScheme.primary,
-          side: BorderSide(
-            color: Theme.of(context).colorScheme.primary,
-            width: 1.2,
-          ),
-        ),
-        child: Text(label),
-      ),
-    );
-  }
-}

@@ -11,10 +11,14 @@ class SearchBox extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onChanged,
+    this.onFilterTap,
+    this.filtersActive = false,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final VoidCallback? onFilterTap;
+  final bool filtersActive;
 
   @override
   Widget build(BuildContext context) {
@@ -24,9 +28,26 @@ class SearchBox extends StatelessWidget {
       decoration: InputDecoration(
         filled: true,
         fillColor: Theme.of(context).cardColor,
-        hintText: AppI18n.t(context, en: 'Search bills', ar: 'ابحث في الفواتير'),
+        hintText: AppI18n.t(context, en: 'Search bills…', ar: 'ابحث في الفواتير…'),
         hintStyle: const TextStyle(color: Colors.grey),
         prefixIcon: const Icon(Icons.search, color: Colors.grey),
+        suffixIcon: onFilterTap == null
+            ? null
+            : IconButton(
+                tooltip: AppI18n.t(context, en: 'Filter', ar: 'تصفية'),
+                onPressed: onFilterTap,
+                icon: Badge(
+                  isLabelVisible: filtersActive,
+                  smallSize: 8,
+                  backgroundColor: const Color(0xFF27AE60),
+                  child: Icon(
+                    Icons.tune,
+                    color: filtersActive
+                        ? const Color(0xFF27AE60)
+                        : Colors.grey,
+                  ),
+                ),
+              ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),

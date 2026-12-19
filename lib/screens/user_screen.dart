@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import '../services/app_i18n.dart';
-import '../widgets/responsive_layout.dart';
+
 import '../models/admin_models.dart';
 import '../services/admin_services.dart';
+import '../services/app_i18n.dart';
+import '../theme/app_colors.dart';
 import '../utils/admin_logic.dart';
-import '../widgets/admin_widgets.dart';
+import '../widgets/responsive_layout.dart';
 
 class UserScreen extends StatefulWidget {
   const UserScreen({super.key});
@@ -19,6 +20,7 @@ class _UserScreenState extends State<UserScreen> {
   List<UserModel> userList = [];
   bool isLoading = true;
   String errorMessage = '';
+  String? expandedUid;
 
   @override
   void initState() {
@@ -54,49 +56,19 @@ class _UserScreenState extends State<UserScreen> {
   }
 
   List<UserModel> filteredList() {
-    return filterUsersByName(userList, _search.text);
+    final visible = userList.where((user) {
+      final name = user.name.trim().toLowerCase();
+      if (name == 'no name') return false;
+      if (user.isBlocked && name == 'hajer') return false;
+      return true;
+    }).toList();
+    return filterUsersByName(visible, _search.text);
   }
 
-  Future<void> blockUser(UserModel user) async {
-    final willBlock = !user.isBlocked;
-    final ok = await ConfirmDialog.show(
-      context,
-      message: willBlock
-          ? 'Block ${user.name}?'
-          : 'Unblock ${user.name}?',
-    );
-    if (!ok) return;
-    try {
-      await _userService.setBlocked(uid: user.uid, blocked: willBlock);
-      await loadUsers();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            willBlock
-                ? AppI18n.t(
-                    context,
-                    en: AdminMessages.userBlocked,
-                    ar: 'تم حظر المستخدم.',
-                  )
-                : AppI18n.t(
-                    context,
-                    en: AdminMessages.userUnblocked,
-                    ar: 'تم إلغاء الحظر.',
-                  ),
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppI18n.t(context, en: 'Could not update this user.', ar: 'تعذر تحديث هذا المستخدم.'),
-          ),
-        ),
-      );
-    }
+  void toggleView(String uid) {
+    setState(() {
+      expandedUid = expandedUid == uid ? null : uid;
+    });
   }
 
   @override
@@ -114,101 +86,228 @@ class _UserScreenState extends State<UserScreen> {
     }
 
     final visible = filteredList();
-    return ResponsiveContent(
-      child: Column(
+    final maxW = responsiveContentMaxWidth(MediaQuery.sizeOf(context).width);
+    return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: TextField(
-            controller: _search,
-            decoration: InputDecoration(
-              hintText: AppI18n.t(context, en: 'Search by name', ar: 'ابحث بالاسم'),
-              prefixIcon: const Icon(Icons.search),
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: TextField(
+                controller: _search,
+                decoration: InputDecoration(
+                  hintText: AppI18n.t(context, en: 'Search by name', ar: 'ابحث بالاسم'),
+                  prefixIcon: const Icon(Icons.search),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
             ),
-            onChanged: (_) => setState(() {}),
           ),
         ),
         Expanded(
-          child: visible.isEmpty
-              ? Center(
-                  child: Text(
-                    AppI18n.t(context, en: 'Nothing here yet', ar: 'لا يوجد شيء هنا بعد'),
-                    style: const TextStyle(color: Colors.grey, fontSize: 16),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) {
-                    final user = visible[index];
-                    return _UserTile(
-                      user: user,
-                      onBlockTap: () => blockUser(user),
-                    );
-                  },
-                ),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxW),
+              child: visible.isEmpty
+                  ? Center(
+                      child: Text(
+                        AppI18n.t(context, en: 'Nothing here yet', ar: 'لا يوجد شيء هنا بعد'),
+                        style: const TextStyle(color: Colors.grey, fontSize: 16),
+                      ),
+                    )
+                  : ListView.builder(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      itemCount: visible.length,
+                      itemBuilder: (context, index) {
+                        final user = visible[index];
+                        return _UserCard(
+                          user: user,
+                          expanded: expandedUid == user.uid,
+                          onView: () => toggleView(user.uid),
+                        );
+                      },
+                    ),
+            ),
+          ),
         ),
       ],
-      ),
     );
   }
 }
 
-class _UserTile extends StatelessWidget {
-  const _UserTile({required this.user, required this.onBlockTap});
+class _UserCard extends StatelessWidget {
+  const _UserCard({
+    required this.user,
+    required this.expanded,
+    required this.onView,
+  });
 
   final UserModel user;
-  final VoidCallback onBlockTap;
+  final bool expanded;
+  final VoidCallback onView;
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = user.isBlocked ? Colors.red : Colors.green;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final active = loggedInWithin30Days(user.lastLoginAt);
+    final badgeColor = active ? AppColors.success : AppColors.error;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      color: Theme.of(context).cardColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: scheme.outline.withValues(alpha: dark ? 0.24 : 0.14)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    user.name,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: AppColors.homeAccent.withValues(alpha: dark ? 0.24 : 0.12),
+                  child: Icon(Icons.person_outline, color: AppColors.homeAccent),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.name,
+                        textAlign: TextAlign.start,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(alpha: dark ? 0.22 : 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            active
+                                ? AppI18n.t(context, en: 'Active', ar: 'نشط')
+                                : AppI18n.t(context, en: 'Inactive', ar: 'غير نشط'),
+                            style: TextStyle(
+                              color: badgeColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(user.email, style: const TextStyle(color: Colors.grey)),
-                  if (user.phone.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(user.phone, style: const TextStyle(color: Colors.grey)),
-                  ],
-                  const SizedBox(height: 4),
-                  Text(
-                    user.isBlocked
-                        ? AppI18n.t(context, en: 'Blocked', ar: 'محظور')
-                        : AppI18n.t(context, en: 'Active', ar: 'نشط'),
-                    style: TextStyle(
-                      color: statusColor,
-                      fontWeight: FontWeight.w700,
+                ),
+                const SizedBox(width: 10),
+                TextButton(
+                  onPressed: onView,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.homeAccent,
+                    backgroundColor: AppColors.homeAccent.withValues(alpha: dark ? 0.18 : 0.10),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    minimumSize: const Size(64, 36),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
                     ),
                   ),
-                ],
-              ),
-            ),
-            if (!user.isAdmin)
-              TextButton(
-                onPressed: onBlockTap,
-                child: Text(
-                  user.isBlocked
-                      ? AppI18n.t(context, en: 'Unblock', ar: 'إلغاء الحظر')
-                      : AppI18n.t(context, en: 'Block', ar: 'حظر'),
+                  child: Text(
+                    AppI18n.t(context, en: 'View', ar: 'عرض'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
+              ],
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: expanded
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 12),
+                        Divider(height: 1, color: scheme.outline.withValues(alpha: 0.25)),
+                        const SizedBox(height: 12),
+                        _detailRow(
+                          context,
+                          Icons.badge_outlined,
+                          AppI18n.t(context, en: 'Full Name', ar: 'الاسم الكامل'),
+                          user.name,
+                        ),
+                        const SizedBox(height: 10),
+                        _detailRow(
+                          context,
+                          Icons.mail_outline,
+                          AppI18n.t(context, en: 'Email Address', ar: 'البريد الإلكتروني'),
+                          user.email.trim().isEmpty
+                              ? AppI18n.t(context, en: 'Not available', ar: 'غير متوفر')
+                              : user.email,
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _detailRow(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String value,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: AppColors.homeAccent),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

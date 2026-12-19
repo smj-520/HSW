@@ -39,9 +39,19 @@ class BudgetCategory {
   final String name;
 }
 
-final List<BudgetCategory> budgetCategories = [
-  for (final cat in kExpenseCategories) BudgetCategory(id: cat.id, name: cat.en),
-];
+List<BudgetCategory> get budgetCategories => [
+      for (final cat in expenseCategories)
+        BudgetCategory(id: cat.id, name: cat.en),
+    ];
+
+List<BudgetCategory> budgetCategoriesForSelection({String? currentId}) {
+  final current = currentId?.trim();
+  return [
+    for (final cat in expenseCategories)
+      if (!isCategoryUnavailable(cat.id) || cat.id == current)
+        BudgetCategory(id: cat.id, name: cat.en),
+  ];
+}
 
 int? budgetUsagePercent({required int spentBaisa, required int budgetBaisa}) {
   if (budgetBaisa <= 0) return null;

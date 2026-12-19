@@ -84,7 +84,11 @@ class _TransactionScreenState extends State<TransactionScreen>
     final wanted = ['all', 'income', 'expense', 'saving'][tabController.index];
     final list = <TransactionModel>[];
     for (final tx in transactionList) {
-      if (tx.type == wanted) list.add(tx);
+      if (wanted == 'saving') {
+        if (tx.isSaving || tx.isSavingWithdrawal) list.add(tx);
+      } else if (tx.type == wanted) {
+        list.add(tx);
+      }
     }
     return list;
   }

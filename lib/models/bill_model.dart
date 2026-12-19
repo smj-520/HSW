@@ -27,4 +27,6 @@ class BillModel {
 
   bool get isPaid => status == 'paid';
   bool get isUnpaid => !isPaid;
+
+  DateTime get paymentDate => paidDate ?? dueDate;
 }

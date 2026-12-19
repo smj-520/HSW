@@ -201,6 +201,9 @@ class BudgetService {
         note: note,
       );
     }
+    if (isCategoryUnavailable(cat)) {
+      return 'This category is no longer available.';
+    }
     return addBudget(
       uid: uid,
       amountBaisa: amountBaisa,

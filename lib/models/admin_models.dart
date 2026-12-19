@@ -37,6 +37,8 @@ class FeedbackModel {
     required this.message,
     required this.rating,
     required this.createdAt,
+    this.reply,
+    this.replyAt,
   });
 
   final String id;
@@ -45,6 +47,10 @@ class FeedbackModel {
   final String message;
   final int rating;
   final DateTime createdAt;
+  final String? reply;
+  final DateTime? replyAt;
+
+  bool get hasReply => (reply ?? '').trim().isNotEmpty;
 }
 
 class PaymentModel {
@@ -73,6 +79,8 @@ class UserModel {
     required this.phone,
     required this.role,
     required this.isBlocked,
+    this.createdAt,
+    this.lastLoginAt,
   });
 
   final String uid;
@@ -81,6 +89,8 @@ class UserModel {
   final String phone;
   final String role;
   final bool isBlocked;
+  final DateTime? createdAt;
+  final DateTime? lastLoginAt;
 
   String get status => isBlocked ? 'Blocked' : 'Active';
 

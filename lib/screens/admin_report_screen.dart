@@ -1,17 +1,19 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../services/app_i18n.dart';
-import '../widgets/responsive_layout.dart';
-import '../utils/formatters.dart';
-import '../models/admin_models.dart';
-import '../models/bill_model.dart';
-import '../services/admin_services.dart';
-import '../utils/admin_logic.dart';
-import '../utils/app_messages.dart';
-import '../services/pdf_service.dart';
-import '../widgets/admin_widgets.dart';
 
+import '../constants/categories.dart';
+import '../models/admin_models.dart';
+import '../navigation/app_transitions.dart';
+import '../services/admin_services.dart';
+import '../services/app_i18n.dart';
+import '../services/pdf_service.dart';
+import '../theme/app_colors.dart';
+import '../utils/admin_report_stats.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/category_status.dart';
+import '../widgets/report_widgets.dart';
+import '../widgets/responsive_layout.dart';
+import './admin_report_users_screen.dart';
 
 class AdminReportScreen extends StatefulWidget {
   const AdminReportScreen({super.key});
@@ -21,34 +23,27 @@ class AdminReportScreen extends StatefulWidget {
 }
 
 class _AdminReportScreenState extends State<AdminReportScreen> {
+  final _userService = AdminUserService();
   final _reportService = ReportService();
-  final _billerService = BillerService();
   final _pdfService = PdfService();
   bool isLoading = true;
   String errorMessage = '';
-  List<BillerModel> billerList = [];
-  List<PaymentModel> paymentList = [];
-  List<BillModel> billList = [];
-  String selectedBillerId = 'all';
-  DateTimeRange? dateRange;
-  bool generated = false;
-  String reportBillerId = 'all';
-  DateTimeRange? reportRange;
-  String generateMessage = '';
-
-  static const _chartColors = [
-    Color(0xFF2E7D5B),
-    Color(0xFFE74C3C),
-    Color(0xFFD4A017),
-    Color(0xFF4A90E2),
-    Color(0xFF9B59B6),
-    Color(0xFF1ABC9C),
-  ];
+  AdminReportPeriod period = AdminReportPeriod.weekly;
+  DateTimeRange? customRange;
+  List<UserModel> users = [];
+  List<ExpenseStatRow> expenses = [];
 
   @override
   void initState() {
     super.initState();
     loadReport();
+  }
+
+  DateTimeRange get selectedRange {
+    if (period == AdminReportPeriod.custom && customRange != null) {
+      return customRange!;
+    }
+    return adminPeriodRange(period);
   }
 
   Future<void> loadReport() async {
@@ -57,27 +52,18 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
       errorMessage = '';
     });
     try {
-      final billers = await _billerService.loadBillerList();
-      var payments = <PaymentModel>[];
+      final loadedUsers = await _userService.loadUserList();
+      var loadedExpenses = <ExpenseStatRow>[];
       try {
-        payments = await _reportService.loadPaymentList();
-      } catch (_) {}
-      var bills = <BillModel>[];
-      try {
-        bills = await _reportService.loadAllBillerBills();
+        loadedExpenses = await _reportService.loadExpenseStatRows();
       } catch (_) {}
       if (!mounted) return;
       setState(() {
-        billerList = billers;
-        paymentList = payments;
-        billList = bills;
-        if (selectedBillerId != 'all' &&
-            !billers.any((biller) => biller.id == selectedBillerId)) {
-          selectedBillerId = 'all';
-        }
+        users = loadedUsers;
+        expenses = loadedExpenses;
         isLoading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         isLoading = false;
@@ -86,177 +72,21 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
     }
   }
 
-  Future<void> pickDates() async {
+  Future<void> pickCustomRange() async {
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
-      initialDateRange: dateRange,
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+      initialDateRange: customRange ?? selectedRange,
     );
-    if (picked != null) {
-      setState(() => dateRange = picked);
-    }
-  }
-
-  void clearDates() {
-    setState(() => dateRange = null);
-  }
-
-  Future<void> generateReport() async {
-    if (dateRange == null) {
-      setState(() {
-        generated = false;
-        generateMessage = AppI18n.t(
-          context,
-          en: 'Please pick a date range',
-          ar: 'يرجى اختيار فترة زمنية',
-        );
-      });
-      return;
-    }
-    await loadReport();
-    if (!mounted) return;
+    if (picked == null) return;
     setState(() {
-      generated = true;
-      generateMessage = '';
-      reportBillerId = selectedBillerId;
-      reportRange = dateRange;
+      period = AdminReportPeriod.custom;
+      customRange = DateTimeRange(
+        start: DateTime(picked.start.year, picked.start.month, picked.start.day),
+        end: DateTime(picked.end.year, picked.end.month, picked.end.day),
+      );
     });
-  }
-
-  bool _billBelongsToSelected(BillModel bill) {
-    if (reportBillerId == 'all') return true;
-    if (bill.billerId == reportBillerId) return true;
-    final wanted = _billerLabel(reportBillerId, '').trim().toLowerCase();
-    if (wanted.isEmpty || wanted == 'unknown') return false;
-    return bill.name.trim().toLowerCase() == wanted;
-  }
-
-  List<BillModel> filteredBills() {
-    if (!generated || reportRange == null) return [];
-    final inRange = filterBillsForBillerReport(
-      bills: billList,
-      billerIdOrAll: reportBillerId,
-      start: reportRange!.start,
-      end: reportRange!.end,
-    );
-    if (inRange.isNotEmpty) {
-      return [for (final bill in inRange) if (_billBelongsToSelected(bill)) bill];
-    }
-    return [for (final bill in billList) if (_billBelongsToSelected(bill)) bill];
-  }
-
-  List<PaymentModel> filteredPayments() {
-    if (!generated || reportRange == null) return [];
-    return paymentList.where((pay) {
-      if (reportBillerId != 'all' && pay.billerId != reportBillerId) {
-        return false;
-      }
-      final day = DateTime(pay.createdAt.year, pay.createdAt.month, pay.createdAt.day);
-      final start = DateTime(
-        reportRange!.start.year,
-        reportRange!.start.month,
-        reportRange!.start.day,
-      );
-      final end = DateTime(
-        reportRange!.end.year,
-        reportRange!.end.month,
-        reportRange!.end.day,
-      );
-      if (day.isBefore(start) || day.isAfter(end)) return false;
-      return true;
-    }).toList();
-  }
-
-  String _billerLabel(String? billerId, String fallback) {
-    for (final biller in billerList) {
-      if (biller.id == billerId) return biller.name;
-    }
-    return fallback.isEmpty ? 'Unknown' : fallback;
-  }
-
-  Future<void> downloadGeneratedReport({
-    required bool oneBiller,
-    required int totalAmount,
-    required int rowCount,
-    required Map<String, int> byBiller,
-    required List<BillModel> billRows,
-    required List<PaymentModel> payRows,
-    required bool useBills,
-  }) async {
-    if (!generated || reportRange == null) return;
-    final hasData = rowCount > 0 || totalAmount > 0;
-    if (!hasData) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppMessages.noDataToDownload)),
-      );
-      return;
-    }
-    final period =
-        '${DateFormat('yyyy-MM-dd').format(reportRange!.start)} → ${DateFormat('yyyy-MM-dd').format(reportRange!.end)}';
-    var billerLabel = AppI18n.t(context, en: 'All billers', ar: 'كل الجهات');
-    if (oneBiller) {
-      billerLabel = _billerLabel(reportBillerId, reportBillerId);
-    }
-    final lines = <BillerReportLine>[];
-    if (useBills) {
-      for (final bill in billRows) {
-        lines.add(
-          BillerReportLine(
-            name: bill.name,
-            date: bill.dueDate,
-            amountBaisa: bill.amountBaisa,
-          ),
-        );
-      }
-    } else {
-      for (final pay in payRows) {
-        lines.add(
-          BillerReportLine(
-            name: _billerLabel(pay.billerId, pay.billerName),
-            date: pay.createdAt.toLocal(),
-            amountBaisa: pay.amountBaisa,
-          ),
-        );
-      }
-    }
-    final error = await _pdfService.downloadBillerReport(
-      period: period,
-      billerLabel: billerLabel,
-      totalAmount: totalAmount,
-      billCount: rowCount,
-      totalsByBiller: byBiller,
-      lines: lines,
-      allBillers: !oneBiller,
-    );
-    if (!mounted) return;
-    if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppI18n.t(context, en: 'Report downloaded', ar: 'تم تنزيل التقرير')),
-      ),
-    );
-  }
-
-  Map<String, int> totalsForEveryBiller(List<BillModel> bills, List<PaymentModel> pays) {
-    final map = <String, int>{
-      for (final biller in billerList) biller.name: 0,
-    };
-    if (bills.isNotEmpty) {
-      for (final bill in bills) {
-        final label = _billerLabel(bill.billerId, bill.name);
-        map[label] = (map[label] ?? 0) + bill.amountBaisa;
-      }
-    } else {
-      for (final pay in pays) {
-        final label = _billerLabel(pay.billerId, pay.billerName);
-        map[label] = (map[label] ?? 0) + pay.amountBaisa;
-      }
-    }
-    return map;
   }
 
   @override
@@ -265,230 +95,339 @@ class _AdminReportScreenState extends State<AdminReportScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (errorMessage.isNotEmpty) {
-      return Center(child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(errorMessage, textAlign: TextAlign.center),
-      ));
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(errorMessage, textAlign: TextAlign.center),
+        ),
+      );
     }
 
-    final billRows = filteredBills();
-    final payRows = filteredPayments();
-    final useBills = billRows.isNotEmpty;
-    final byBiller = totalsForEveryBiller(billRows, payRows);
-    final oneBiller = generated && reportBillerId != 'all';
-    var totalAmount = 0;
-    for (final n in byBiller.values) {
-      totalAmount += n;
-    }
-    if (oneBiller) {
-      totalAmount = 0;
-      if (useBills) {
-        for (final bill in billRows) {
-          totalAmount += bill.amountBaisa;
-        }
-      } else {
-        for (final pay in payRows) {
-          totalAmount += pay.amountBaisa;
-        }
-      }
-    }
-    final rowCount = useBills ? billRows.length : payRows.length;
-    final dateLabel = dateRange == null
-        ? AppI18n.t(context, en: 'Pick a date range', ar: 'اختر فترة زمنية')
-        : '${DateFormat('yyyy-MM-dd').format(dateRange!.start)} → ${DateFormat('yyyy-MM-dd').format(dateRange!.end)}';
-    final pieValues = [
-      for (final entry in byBiller.entries)
-        if (entry.value > 0) entry,
-    ];
+    final range = selectedRange;
+    final totalUsers = reportUsersByKind(
+      kind: ReportUserKind.total,
+      users: users,
+      start: range.start,
+      end: range.end,
+    ).length;
+    final newUsers = reportUsersByKind(
+      kind: ReportUserKind.newly,
+      users: users,
+      start: range.start,
+      end: range.end,
+    ).length;
+    final activeUsers = reportUsersByKind(
+      kind: ReportUserKind.active,
+      users: users,
+      start: range.start,
+      end: range.end,
+    ).length;
+    final inactiveUsers = reportUsersByKind(
+      kind: ReportUserKind.inactive,
+      users: users,
+      start: range.start,
+      end: range.end,
+    ).length;
+    final scheme = Theme.of(context).colorScheme;
+    final pad = responsivePagePaddingX(MediaQuery.sizeOf(context).width);
+    final categoryRows = mostUsedExpenseCategories(
+      expenses: expenses,
+      start: range.start,
+      end: range.end,
+    );
 
     return ResponsiveContent(
-      child: ListView(
-      padding: EdgeInsets.all(responsivePagePaddingX(MediaQuery.sizeOf(context).width)),
-      children: [
-        DropdownButton<String>(
-          isExpanded: true,
-          value: selectedBillerId,
-          items: [
-            DropdownMenuItem(
-              value: 'all',
-              child: Text(AppI18n.t(context, en: 'All billers', ar: 'كل الجهات')),
-            ),
-            for (final biller in billerList)
-              DropdownMenuItem(value: biller.id, child: Text(biller.name)),
-          ],
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() => selectedBillerId = value);
-          },
-        ),
-        const SizedBox(height: 8),
-        Row(
+      child: RefreshIndicator(
+        onRefresh: loadReport,
+        child: ListView(
+          primary: false,
+          padding: EdgeInsets.fromLTRB(pad, 8, pad, 28),
           children: [
-            Expanded(child: Text(dateLabel)),
-            TextButton(
-              onPressed: pickDates,
-              child: Text(AppI18n.t(context, en: 'Pick dates', ar: 'اختر التواريخ')),
-            ),
-            if (dateRange != null)
-              TextButton(
-                onPressed: clearDates,
-                child: Text(AppI18n.t(context, en: 'Clear', ar: 'مسح')),
+            Text(
+              AppI18n.t(context, en: 'Overview Reports', ar: 'تقارير عامة'),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
               ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              AppI18n.t(
+                context,
+                en: 'Aggregated app usage. No personal student records.',
+                ar: 'استخدام مجمّع للتطبيق. بدون سجلات شخصية للطلاب.',
+              ),
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _periodChip(
+                  AdminReportPeriod.daily,
+                  AppI18n.t(context, en: 'Daily', ar: 'يومي'),
+                ),
+                _periodChip(
+                  AdminReportPeriod.weekly,
+                  AppI18n.t(context, en: 'Weekly', ar: 'أسبوعي'),
+                ),
+                _periodChip(
+                  AdminReportPeriod.monthly,
+                  AppI18n.t(context, en: 'Monthly', ar: 'شهري'),
+                ),
+                _periodChip(
+                  AdminReportPeriod.custom,
+                  AppI18n.t(context, en: 'Custom', ar: 'مخصص'),
+                  onTap: pickCustomRange,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${DateFormat('yyyy-MM-dd').format(range.start)} → ${DateFormat('yyyy-MM-dd').format(range.end)}',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              AppI18n.t(context, en: 'User Statistics', ar: 'إحصاءات المستخدمين'),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            StaticCardGrid(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.42,
+              children: [
+                OverviewStatCard(
+                  icon: Icons.groups_outlined,
+                  title: AppI18n.t(context, en: 'Total Users', ar: 'إجمالي المستخدمين'),
+                  value: '$totalUsers',
+                  accent: const Color(0xFF4A90E2),
+                  onTap: () => _openList(ReportUserKind.total),
+                ),
+                OverviewStatCard(
+                  icon: Icons.person_add_alt_1_outlined,
+                  title: AppI18n.t(context, en: 'New Users', ar: 'مستخدمون جدد'),
+                  value: '$newUsers',
+                  accent: const Color(0xFF9B59B6),
+                  onTap: () => _openList(ReportUserKind.newly),
+                ),
+                OverviewStatCard(
+                  icon: Icons.verified_outlined,
+                  title: AppI18n.t(context, en: 'Active Users', ar: 'مستخدمون نشطون'),
+                  value: '$activeUsers',
+                  accent: const Color(0xFF2E9E5B),
+                  onTap: () => _openList(ReportUserKind.active),
+                ),
+                OverviewStatCard(
+                  icon: Icons.hourglass_empty,
+                  title: AppI18n.t(context, en: 'Inactive Users', ar: 'غير نشطين'),
+                  value: '$inactiveUsers',
+                  accent: const Color(0xFFE67E22),
+                  onTap: () => _openList(ReportUserKind.inactive),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text(
+              AppI18n.t(
+                context,
+                en: 'Most Used Categories',
+                ar: 'أكثر الفئات استخداماً',
+              ),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _categoryUsageCard(categoryRows, scheme),
+            const SizedBox(height: 24),
+            Center(
+              child: FinancePrimaryButton(
+                label: AppI18n.t(context, en: 'Print Report', ar: 'طباعة التقرير'),
+                onPressed: isLoading
+                    ? null
+                    : () => printReport(
+                          range: range,
+                          totalUsers: totalUsers,
+                          newUsers: newUsers,
+                          activeUsers: activeUsers,
+                          inactiveUsers: inactiveUsers,
+                          categories: categoryRows,
+                        ),
+                expand: true,
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: generateReport,
-            child: Text(AppI18n.t(context, en: 'Generate', ar: 'إنشاء')),
+      ),
+    );
+  }
+
+  Widget _categoryUsageCard(
+    List<CategoryUsageStat> rows,
+    ColorScheme scheme,
+  ) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
-        ),
-        if (generateMessage.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(generateMessage, style: const TextStyle(color: Colors.red)),
         ],
-        if (!generated)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(
-              child: Text(
-                AppI18n.t(
-                  context,
-                  en: 'Select a biller and a date range, then tap Generate.',
-                  ar: 'اختر جهة وفترة زمنية ثم اضغط إنشاء.',
+      ),
+      child: rows.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  AppI18n.t(
+                    context,
+                    en: 'No expense transactions in this period',
+                    ar: 'لا توجد معاملات مصروف في هذه الفترة',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.grey, fontSize: 16),
               ),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  _categoryBar(rows[i], highlight: i == 0, scheme: scheme),
+              ],
             ),
-          )
-        else ...[
-          const SizedBox(height: 12),
+    );
+  }
+
+  Widget _categoryBar(
+    CategoryUsageStat row, {
+    required bool highlight,
+    required ColorScheme scheme,
+  }) {
+    final cat = expenseCategoryById(row.categoryId);
+    final name = cat?.label(context) ?? row.categoryId;
+    final percent = row.percent.clamp(0, 100);
+    final barColor = highlight ? AppColors.homeAccent : scheme.primary.withValues(alpha: 0.45);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(
             children: [
-              if (!oneBiller)
-                ReportSummaryCard(
-                  title: AppI18n.t(context, en: 'Total billers', ar: 'إجمالي الجهات'),
-                  value: '${billerList.length}',
+              Expanded(
+                child: CategoryNameLine(
+                  name: name,
+                  categoryId: row.categoryId,
+                  style: TextStyle(
+                    fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ReportSummaryCard(
-                title: AppI18n.t(context, en: 'Total bills', ar: 'إجمالي الفواتير'),
-                value: '$rowCount',
               ),
-              ReportSummaryCard(
-                title: AppI18n.t(context, en: 'Total amount', ar: 'إجمالي المبلغ'),
-                value: formatOmr(totalAmount),
+              Text(
+                '${percent.toStringAsFixed(1)}%',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: highlight ? AppColors.homeAccent : scheme.onSurface,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          if (oneBiller) ...[
-            Text(
-              AppI18n.t(context, en: 'Bills', ar: 'الفواتير'),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            if (rowCount == 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: Text(
-                    AppI18n.t(context, en: 'Nothing here yet', ar: 'لا يوجد شيء هنا بعد'),
-                    style: const TextStyle(color: Colors.grey, fontSize: 16),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 12,
+              child: Stack(
+                children: [
+                  Container(color: scheme.surfaceContainerHighest.withValues(alpha: 0.7)),
+                  FractionallySizedBox(
+                    widthFactor: (percent / 100).clamp(0.02, 1),
+                    child: Container(color: barColor),
                   ),
-                ),
-              )
-            else if (useBills)
-              for (final bill in billRows)
-                Card(
-                  child: ListTile(
-                    title: Text(bill.name),
-                    subtitle: Text(DateFormat('yyyy-MM-dd').format(bill.dueDate)),
-                    trailing: Text(
-                      formatOmr(bill.amountBaisa),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                )
-            else
-              for (final pay in payRows)
-                Card(
-                  child: ListTile(
-                    title: Text(_billerLabel(pay.billerId, pay.billerName)),
-                    subtitle: Text(DateFormat('yyyy-MM-dd').format(pay.createdAt.toLocal())),
-                    trailing: Text(
-                      formatOmr(pay.amountBaisa),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-          ] else ...[
-            Text(
-              AppI18n.t(context, en: 'Total for every biller', ar: 'الإجمالي لكل جهة'),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            for (final entry in byBiller.entries)
-              Card(
-                child: ListTile(
-                  title: Text(entry.key),
-                  trailing: Text(
-                    formatOmr(entry.value),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-            if (pieValues.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 200,
-                child: PieChart(
-                  PieChartData(
-                    sectionsSpace: 2,
-                    centerSpaceRadius: 32,
-                    sections: [
-                      for (var i = 0; i < pieValues.length; i++)
-                        PieChartSectionData(
-                          value: pieValues[i].value.toDouble(),
-                          title: totalAmount <= 0
-                              ? ''
-                              : '${((pieValues[i].value / totalAmount) * 100).round()}%',
-                          color: _chartColors[i % _chartColors.length],
-                          radius: 60,
-                          titleStyle: const TextStyle(
-                            fontSize: 10,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () => downloadGeneratedReport(
-                oneBiller: oneBiller,
-                totalAmount: totalAmount,
-                rowCount: rowCount,
-                byBiller: byBiller,
-                billRows: billRows,
-                payRows: payRows,
-                useBills: useBills,
-              ),
-              child: Text(
-                AppI18n.t(context, en: 'Download Report', ar: 'تنزيل التقرير'),
+                ],
               ),
             ),
           ),
         ],
-      ],
       ),
+    );
+  }
+
+  Future<void> printReport({
+    required DateTimeRange range,
+    required int totalUsers,
+    required int newUsers,
+    required int activeUsers,
+    required int inactiveUsers,
+    required List<CategoryUsageStat> categories,
+  }) async {
+    final error = await _pdfService.downloadAdminOverview(
+      period:
+          '${DateFormat('yyyy-MM-dd').format(range.start)} → ${DateFormat('yyyy-MM-dd').format(range.end)}',
+      totalUsers: totalUsers,
+      newUsers: newUsers,
+      activeUsers: activeUsers,
+      inactiveUsers: inactiveUsers,
+      categories: [
+        for (final row in categories)
+          (
+            name: expenseCategoryById(row.categoryId)?.label(context) ??
+                row.categoryId,
+            percent: row.percent,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppI18n.t(context, en: 'Report downloaded', ar: 'تم تنزيل التقرير'),
+        ),
+      ),
+    );
+  }
+
+  void _openList(ReportUserKind kind) {
+    Navigator.of(context).push(
+      AppTransitions.fadeSlide(
+        AdminReportUsersScreen(kind: kind, range: selectedRange),
+      ),
+    );
+  }
+
+  Widget _periodChip(AdminReportPeriod value, String label, {VoidCallback? onTap}) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: period == value,
+      onSelected: (_) {
+        if (onTap != null) {
+          onTap();
+          return;
+        }
+        setState(() => period = value);
+      },
     );
   }
 }

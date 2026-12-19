@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../constants/categories.dart';
 import '../constants/category_icons.dart';
+import 'category_status.dart';
 
 String colorToHex(Color color) {
   final value = color.toARGB32() & 0x00FFFFFF;
@@ -13,8 +14,8 @@ Color categoryTileColor(String? categoryId) {
   if (categoryId == null || categoryId.isEmpty) {
     return const Color(0xFF27AE60);
   }
-  final cat = expenseCategoryById(categoryIconKey(categoryId));
-  assert(cat != null, 'No tile color for category id: $categoryId');
+  final cat = expenseCategoryById(categoryId) ??
+      expenseCategoryById(categoryIconKey(categoryId));
   return cat?.color ?? const Color(0xFFF2672D);
 }
 
@@ -26,6 +27,7 @@ class CategoryIcon extends StatelessWidget {
     super.key,
     this.badgePercent,
     this.selected = false,
+    this.fadeWhenUnavailable = true,
   });
 
   final String categoryId;
@@ -33,6 +35,7 @@ class CategoryIcon extends StatelessWidget {
   final double size;
   final int? badgePercent;
   final bool selected;
+  final bool fadeWhenUnavailable;
 
   @override
   Widget build(BuildContext context) {
@@ -105,9 +108,11 @@ class CategoryIcon extends StatelessWidget {
       );
     }
 
-    return Transform.scale(
+    final scaled = Transform.scale(
       scale: selected ? 1.15 : 1,
       child: body,
     );
+    if (!fadeWhenUnavailable) return scaled;
+    return fadeIfCategoryUnavailable(categoryId, scaled);
   }
 }

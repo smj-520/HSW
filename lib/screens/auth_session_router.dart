@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import './admin_home_screen.dart';
 import '../services/admin_services.dart';
+import '../services/category_catalog.dart';
 import '../navigation/app_transitions.dart';
+import '../services/analytics_service.dart';
 import '../services/user_profile_repository.dart';
 import '../widgets/motion_widgets.dart';
 import './login_screen.dart';
@@ -36,6 +38,10 @@ class _AuthSessionRouterState extends State<AuthSessionRouter> {
       return;
     }
 
+    try {
+      await CategoryCatalog.instance.start();
+    } catch (_) {}
+
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       _replace(const SplashScreen());
@@ -62,6 +68,7 @@ class _AuthSessionRouterState extends State<AuthSessionRouter> {
 
     try {
       await UserProfileRepository().touchLastLogin(user.uid);
+      await AnalyticsService().log(AnalyticsService.login);
     } catch (_) {}
 
     if (!mounted) return;

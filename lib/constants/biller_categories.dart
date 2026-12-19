@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_i18n.dart';
+import 'categories.dart';
 
 class BillerCategoryOption {
   const BillerCategoryOption({
@@ -44,18 +45,34 @@ const Set<String> kAllowedBillerCategoryIds = {
   'emergency',
 };
 
+List<BillerCategoryOption> get billerCategoryOptions => [
+      for (final cat in expenseCategories)
+        BillerCategoryOption(id: cat.id, en: cat.en, ar: cat.ar),
+    ];
+
+List<BillerCategoryOption> billerCategoryOptionsForSelection({String? currentId}) {
+  final current = currentId?.trim();
+  return [
+    for (final option in billerCategoryOptions)
+      if (!isCategoryUnavailable(option.id) || option.id == current) option,
+  ];
+}
+
 bool isAllowedBillerCategory(String? category) {
   final id = resolveBillerCategoryId(category);
-  return id != null && kAllowedBillerCategoryIds.contains(id);
+  return id != null;
 }
 
 String? resolveBillerCategoryId(String? raw) {
   if (raw == null) return null;
   final value = raw.trim();
   if (value.isEmpty) return null;
-  for (final option in kBillerCategories) {
+  final known = expenseCategoryById(value);
+  if (known != null) return known.id;
+  for (final option in billerCategoryOptions) {
     if (option.id == value) return option.id;
     if (option.en.toLowerCase() == value.toLowerCase()) return option.id;
+    if (option.ar == value) return option.id;
   }
   return null;
 }
@@ -106,7 +123,7 @@ int displayBillerCapBaisa({required int amountBaisa, required int capBaisa}) {
 String localizedBillerCategory(BuildContext context, String? raw) {
   final id = resolveBillerCategoryId(raw);
   if (id == null) return (raw ?? '').trim();
-  for (final option in kBillerCategories) {
+  for (final option in billerCategoryOptions) {
     if (option.id == id) {
       return AppI18n.t(context, en: option.en, ar: option.ar);
     }

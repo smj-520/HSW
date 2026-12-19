@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -9,11 +11,13 @@ import '../models/home_finance_data.dart';
 import '../services/app_i18n.dart';
 import '../services/app_settings_controller.dart';
 import '../services/budget_service.dart';
+import '../services/category_catalog.dart';
 import '../theme/app_colors.dart';
 import '../core/finance_calculator.dart';
 import '../utils/finance_math.dart';
 import '../utils/formatters.dart';
 import '../widgets/expense_wheel.dart';
+import '../widgets/home_tutorial_overlay.dart';
 import '../widgets/home_widgets.dart';
 import '../widgets/responsive_layout.dart';
 import '../widgets/set_category_budget_sheet.dart';
@@ -26,18 +30,21 @@ class HomeScreen extends StatefulWidget {
     required this.data,
     this.now,
     this.onNotificationTap,
+    this.unreadCount = 0,
     this.onAddExpenseSaved,
     this.onUndoExpense,
     this.onViewAllOverview,
     this.onViewAllBills,
     this.onAddBill,
     this.onBillTap,
+    this.tutorialTargets,
   });
 
   final String firstName;
   final HomeFinanceData data;
   final DateTime? now;
   final VoidCallback? onNotificationTap;
+  final int unreadCount;
   final Future<String> Function({
     required String categoryId,
     required String categoryName,
@@ -50,6 +57,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onViewAllBills;
   final VoidCallback? onAddBill;
   final ValueChanged<BillItem>? onBillTap;
+  final HomeTutorialTargets? tutorialTargets;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -65,7 +73,18 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     final now = widget.now ?? DateTime.now();
     _month = DateTime(now.year, now.month);
+    CategoryCatalog.instance.addListener(_onCatalog);
     _loadBudgets();
+  }
+
+  void _onCatalog() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    CategoryCatalog.instance.removeListener(_onCatalog);
+    super.dispose();
   }
 
   @override
@@ -95,17 +114,6 @@ class _HomeScreenState extends State<HomeScreen> {
         return sameMonth(budget.date ?? DateTime.now(), _month);
       }).toList(),
     );
-  }
-
-  List<String> get _overBudgetNames {
-    final names = <String>[];
-    for (final cat in kExpenseCategories) {
-      final budget = _budgets[cat.id] ?? 0;
-      if (budget <= 0) continue;
-      final spent = _calc.categoryExpense(cat.id, _month);
-      if (spent > budget) names.add(cat.label(context));
-    }
-    return names;
   }
 
   Future<void> _setCategoryBudget(ExpenseCategory cat) async {
@@ -169,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final amount = formatOmr(amountBaisa, sign: OmrSign.minus);
       final budget = _budgets[category.id] ?? 0;
       final spent = spentBefore + amountBaisa;
-      final over = budget > 0 && spent > budget;
+      final over = budget > 0 && spent >= budget;
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -178,8 +186,12 @@ class _HomeScreenState extends State<HomeScreen> {
             over
                 ? AppI18n.t(
                     context,
-                    en: '$name exceeded the monthly budget',
-                    ar: 'تجاوز $name الميزانية الشهرية',
+                    en: spent > budget
+                        ? '$name exceeded the monthly budget'
+                        : '$name reached the monthly budget',
+                    ar: spent > budget
+                        ? 'تجاوز $name الميزانية الشهرية'
+                        : 'بلغ $name حد الميزانية الشهرية',
                   )
                 : '$name: $amount added',
           ),
@@ -207,7 +219,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final totals = _monthTotals;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnnotatedRegion<SystemUiOverlayStyle>(
       value: (Theme.of(context).brightness == Brightness.dark
               ? SystemUiOverlayStyle.light
               : SystemUiOverlayStyle.dark)
@@ -228,13 +243,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 _HomeHeader(
                   firstName: widget.firstName,
                   onNotificationTap: widget.onNotificationTap,
-                  hasAlerts: widget.data.bills.isNotEmpty ||
-                      _overBudgetNames.isNotEmpty,
+                  unreadCount: widget.unreadCount,
+                  bellKey: widget.tutorialTargets?.bell,
                 ),
                 const SizedBox(height: 16),
                 BalanceCard(totalBalance: _calc.availableBalance),
                 const SizedBox(height: 12),
-                _HomeBudgetButton(onTap: _openBudgetScreen),
+                KeyedSubtree(
+                  key: widget.tutorialTargets?.budget,
+                  child: _HomeBudgetButton(onTap: _openBudgetScreen),
+                ),
                 const SizedBox(height: 18),
                 _MonthHeader(
                   month: _month,
@@ -271,18 +289,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   saving: totals.saving,
                 ),
                 const SizedBox(height: 24),
-                BillsReminder(
-                  bills: widget.data.bills,
-                  now: widget.now,
-                  onViewAll: widget.onViewAllBills ?? () {},
-                  onAddBill: widget.onAddBill,
-                  onBillTap: widget.onBillTap,
+                KeyedSubtree(
+                  key: widget.tutorialTargets?.bills,
+                  child: BillsReminder(
+                    bills: widget.data.bills,
+                    now: widget.now,
+                    onViewAll: widget.onViewAllBills ?? () {},
+                    onAddBill: widget.onAddBill,
+                    onBillTap: widget.onBillTap,
+                  ),
                 ),
               ],
             ),
           ),
         ),
       ),
+        ),
+        const _HomeMoneyFall(),
+      ],
     );
   }
 }
@@ -457,13 +481,15 @@ class _HomeBudgetButton extends StatelessWidget {
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({
     required this.firstName,
-    required this.hasAlerts,
+    required this.unreadCount,
     this.onNotificationTap,
+    this.bellKey,
   });
 
   final String firstName;
-  final bool hasAlerts;
+  final int unreadCount;
   final VoidCallback? onNotificationTap;
+  final Key? bellKey;
 
   @override
   Widget build(BuildContext context) {
@@ -498,6 +524,7 @@ class _HomeHeader extends StatelessWidget {
           ),
         ),
         Semantics(
+          key: bellKey,
           button: true,
           label: AppI18n.t(context, en: 'Notifications', ar: 'الإشعارات'),
           child: InkWell(
@@ -519,16 +546,26 @@ class _HomeHeader extends StatelessWidget {
                     size: 22,
                   ),
                 ),
-                if (hasAlerts)
+                if (unreadCount > 0)
                   Positioned(
-                    right: 4,
-                    top: 4,
+                    right: 0,
+                    top: 0,
                     child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
+                      constraints: const BoxConstraints(minWidth: 16),
+                      height: 16,
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
                         color: AppColors.homeExpense,
-                        shape: BoxShape.circle,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        unreadCount > 9 ? '9+' : '$unreadCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
@@ -537,6 +574,133 @@ class _HomeHeader extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FallPiece {
+  const _FallPiece({
+    required this.emoji,
+    required this.x,
+    required this.size,
+    required this.delay,
+    required this.span,
+    required this.spin,
+  });
+
+  final String emoji;
+  final double x;
+  final double size;
+  final double delay;
+  final double span;
+  final double spin;
+}
+
+class _HomeMoneyFall extends StatefulWidget {
+  const _HomeMoneyFall();
+
+  @override
+  State<_HomeMoneyFall> createState() => _HomeMoneyFallState();
+}
+
+class _HomeMoneyFallState extends State<_HomeMoneyFall>
+    with SingleTickerProviderStateMixin {
+  static const _emojis = ['💸', '🤑', '💵'];
+
+  late final AnimationController _controller;
+  late final CurvedAnimation _linear;
+  late final List<_FallPiece> _pieces;
+  bool _show = true;
+  bool _controllerGone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final random = math.Random();
+    _pieces = List.generate(24, (index) {
+      final delay = random.nextDouble() * 6;
+      final span = math.min(3.6, 10 - delay);
+      return _FallPiece(
+        emoji: _emojis[index % _emojis.length],
+        x: random.nextDouble(),
+        size: 18 + random.nextDouble() * 14,
+        delay: delay,
+        span: span < 1.4 ? 1.4 : span,
+        spin: (random.nextDouble() - 0.5) * 0.9,
+      );
+    });
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 10),
+    );
+    _linear = CurvedAnimation(parent: _controller, curve: Curves.linear);
+    _controller.addStatusListener(_onStatus);
+    _controller.forward();
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_show) return;
+    _show = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        _releaseController();
+        return;
+      }
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) => _releaseController());
+    });
+  }
+
+  void _releaseController() {
+    if (_controllerGone) return;
+    _controllerGone = true;
+    _controller.removeStatusListener(_onStatus);
+    _linear.dispose();
+    _controller.dispose();
+  }
+
+  @override
+  void dispose() {
+    _releaseController();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_show) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _linear,
+          builder: (context, _) {
+            final size = MediaQuery.sizeOf(context);
+            final elapsed = _linear.value * 10;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                for (final piece in _pieces)
+                  _placedPiece(piece, size, elapsed),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _placedPiece(_FallPiece piece, Size size, double elapsed) {
+    final progress = ((elapsed - piece.delay) / piece.span).clamp(0.0, 1.0);
+    final y = -60 + (size.height + 120) * progress;
+    return Positioned(
+      left: piece.x * (size.width - piece.size),
+      top: y,
+      child: Transform.rotate(
+        angle: piece.spin * progress,
+        child: Text(
+          piece.emoji,
+          style: TextStyle(fontSize: piece.size, height: 1),
+        ),
+      ),
     );
   }
 }

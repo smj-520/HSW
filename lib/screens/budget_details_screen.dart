@@ -8,6 +8,7 @@ import '../widgets/responsive_layout.dart';
 import '../models/budget_models.dart';
 import '../services/budget_service.dart';
 import '../widgets/category_icon.dart';
+import '../widgets/category_status.dart';
 import './add_budget_screen.dart';
 
 class BudgetDetailsScreen extends StatefulWidget {
@@ -157,10 +158,11 @@ class _BudgetDetailsScreenState extends State<BudgetDetailsScreen> {
                         48,
                       ),
                       const SizedBox(width: 12),
-                      Text(
-                        cat == null
+                      CategoryNameLine(
+                        name: cat == null
                             ? AppI18n.t(context, en: 'Overall', ar: 'الإجمالي')
                             : localizedBudgetCategoryName(context, cat.id),
+                        categoryId: cat?.id,
                         style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                       ),
                     ],
