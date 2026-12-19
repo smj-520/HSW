@@ -7,6 +7,7 @@ import '../core/money.dart';
 import '../services/app_i18n.dart';
 import '../models/budget_models.dart';
 import 'category_icon.dart';
+import 'category_status.dart';
 
 const _ink = Color(0xFF1F4D3D);
 const _muted = Color(0xFF8A8F8A);
@@ -33,6 +34,8 @@ class BudgetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final used = budget.usedAmountBaisa;
     final limit = budget.amountBaisa;
+    final remaining = budget.remainingBaisa;
+    final overBy = remaining < 0 ? -remaining : 0;
     final percent = limit <= 0 ? 0.0 : used / limit;
     final accent = _accentFor(budget.category);
     final Color barColor;
@@ -82,8 +85,9 @@ class BudgetCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        localizedBudgetCategoryName(context, budget.category),
+                      CategoryNameLine(
+                        name: localizedBudgetCategoryName(context, budget.category),
+                        categoryId: budget.category,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -94,10 +98,38 @@ class BudgetCard extends StatelessWidget {
                       Text(
                         AppI18n.t(
                           context,
-                          en: '${formatBudgetOmr(used)} of ${formatBudgetOmr(limit)}',
-                          ar: '${formatBudgetOmr(used)} من ${formatBudgetOmr(limit)}',
+                          en: 'Spent: ${Money.format(used)}',
+                          ar: 'المصروف: ${Money.format(used)}',
                         ),
                         style: const TextStyle(color: _muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        AppI18n.t(
+                          context,
+                          en: 'Budget: ${Money.format(limit)}',
+                          ar: 'الميزانية: ${Money.format(limit)}',
+                        ),
+                        style: const TextStyle(color: _muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        overBy > 0
+                            ? AppI18n.t(
+                                context,
+                                en: 'Over budget by ${Money.format(overBy)}',
+                                ar: 'تجاوز الميزانية بمقدار ${Money.format(overBy)}',
+                              )
+                            : AppI18n.t(
+                                context,
+                                en: 'Remaining: ${Money.format(remaining)}',
+                                ar: 'المتبقي: ${Money.format(remaining)}',
+                              ),
+                        style: TextStyle(
+                          color: overBy > 0 ? const Color(0xFFE24B4A) : _muted,
+                          fontSize: 13,
+                          fontWeight: overBy > 0 ? FontWeight.w700 : FontWeight.w500,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       ClipRRect(
@@ -152,7 +184,7 @@ class TotalBudgetCard extends StatelessWidget {
     final balance = calculator.totalBalance < 0 ? 0 : calculator.totalBalance;
     final over = calculator.isOverAllocated;
     final categorySlices = <({ExpenseCategory cat, int amount})>[
-      for (final cat in kExpenseCategories)
+      for (final cat in expenseCategories)
         if ((calculator.categoryLimits[cat.id] ?? 0) > 0)
           (cat: cat, amount: calculator.categoryLimits[cat.id]!),
     ];
@@ -459,7 +491,7 @@ class CategoryDropdown extends StatelessWidget {
                 value: '',
                 child: Text(AppI18n.t(context, en: 'None', ar: 'بدون')),
               ),
-            for (final item in budgetCategories)
+            for (final item in budgetCategoriesForSelection(currentId: selectedId))
               DropdownMenuItem(
                 value: item.id,
                 child: Row(
@@ -470,18 +502,27 @@ class CategoryDropdown extends StatelessWidget {
                       large ? 28.0 : 24.0,
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      localizedBudgetCategoryName(context, item.id),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: fontSize,
+                    Flexible(
+                      child: CategoryNameLine(
+                        name: localizedBudgetCategoryName(context, item.id),
+                        categoryId: item.id,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: fontSize,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
           ],
-          onChanged: (id) => onChanged((id == null || id.isEmpty) ? null : id),
+          onChanged: (id) {
+            if (id != null && id.isNotEmpty && isCategoryUnavailable(id)) {
+              showCategoryUnavailableMessage(context);
+              return;
+            }
+            onChanged((id == null || id.isEmpty) ? null : id);
+          },
         ),
       ),
     );

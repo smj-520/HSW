@@ -14,6 +14,7 @@ import '../widgets/loading_overlay.dart';
 import '../widgets/primary_action_button.dart';
 import '../widgets/responsive_layout.dart';
 import '../services/admin_services.dart';
+import '../services/analytics_service.dart';
 import './forgot_password_screen.dart';
 import './register_screen.dart';
 import './user_home_screen.dart';
@@ -94,6 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
           return;
         }
         await _profileRepo.touchLastLogin(signedIn.uid);
+        await AnalyticsService().log(AnalyticsService.login);
       }
       await RememberCredentials.saveAfterLogin(
         remember: _remember,

@@ -2,13 +2,15 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../constants/categories.dart';
 import '../services/app_i18n.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_surfaces.dart';
 import '../models/transaction_model.dart';
 import '../utils/formatters.dart';
-import '../models/report_model.dart';
+import '../utils/spending_category_chart.dart';
 import 'category_icon.dart';
+import 'category_status.dart';
 
 abstract final class FinanceSurface {
   static Color pageBg(BuildContext context) => AppSurfaces.page(context);
@@ -229,97 +231,136 @@ String monthPeriodLabel(DateTime day) {
   return DateFormat('MMMM yyyy').format(day);
 }
 
-const _barColors = [
-  Color(0xFFE74C3C),
-  Color(0xFFF1C40F),
-  Color(0xFF3498DB),
-  Color(0xFF27AE60),
-  Color(0xFF9B59B6),
-  Color(0xFFE67E22),
-];
-
 class CategoryChart extends StatelessWidget {
-  const CategoryChart({super.key, required this.categoryTotals});
+  const CategoryChart({super.key, required this.items});
 
-  final List<CategoryTotal> categoryTotals;
+  final List<SpendingCategorySlice> items;
+
+  static const _chartHeight = 168.0;
 
   @override
   Widget build(BuildContext context) {
-    if (categoryTotals.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
+    if (items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
         child: Text(
-          'No data',
-          style: TextStyle(color: Colors.grey, fontSize: 15),
+          AppI18n.t(
+            context,
+            en: 'No spending in this period.',
+            ar: 'لا يوجد إنفاق في هذه الفترة.',
+          ),
+          style: const TextStyle(color: Colors.grey, fontSize: 15),
         ),
       );
     }
     var maxAmount = 1;
-    for (final item in categoryTotals) {
+    for (final item in items) {
       if (item.amountBaisa > maxAmount) maxAmount = item.amountBaisa;
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          height: 168,
-          width: 168,
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: maxAmount.toDouble() * 1.15,
-              gridData: const FlGridData(show: false),
-              borderData: FlBorderData(
-                show: true,
-                border: Border(
-                  left: BorderSide(width: 2.2, color: FinanceSurface.ink(context).withValues(alpha: 0.85)),
-                  bottom: BorderSide(width: 2.2, color: FinanceSurface.ink(context).withValues(alpha: 0.85)),
-                ),
-              ),
-              titlesData: const FlTitlesData(
-                topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              ),
-              barGroups: [
-                for (var i = 0; i < categoryTotals.length; i++)
-                  BarChartGroupData(
-                    x: i,
-                    barRods: [
-                      BarChartRodData(
-                        toY: categoryTotals[i].amountBaisa.toDouble(),
-                        color: _barColors[i % _barColors.length],
-                        width: 22,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+    final barWidth = 22.0;
+    final groupWidth = 36.0;
+    final chartWidth = items.length * groupWidth + 16;
+
+    Color colorOf(SpendingCategorySlice item) {
+      if (item.id == kSpendingChartSavingsId) {
+        return AppColors.homeSaving;
+      }
+      return categoryTileColor(item.id);
+    }
+
+    String labelOf(SpendingCategorySlice item) {
+      if (item.id == kSpendingChartSavingsId) {
+        return AppI18n.t(context, en: 'Savings', ar: 'الادخار');
+      }
+      final name = expenseCategoryById(item.id)?.label(context) ?? item.name;
+      if (!isCategoryUnavailable(item.id)) return name;
+      return '$name\n${AppI18n.t(context, en: 'Unavailable', ar: 'غير متاح')}';
+    }
+
+    return SizedBox(
+      height: _chartHeight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            flex: 5,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                height: _chartHeight,
+                width: chartWidth < 140 ? 140 : chartWidth,
+                child: BarChart(
+                  BarChartData(
+                    alignment: BarChartAlignment.spaceAround,
+                    maxY: maxAmount.toDouble(),
+                    minY: 0,
+                    groupsSpace: 8,
+                    gridData: const FlGridData(show: false),
+                    borderData: FlBorderData(
+                      show: true,
+                      border: Border(
+                        left: BorderSide(
+                          width: 2.2,
+                          color: FinanceSurface.ink(context).withValues(alpha: 0.85),
+                        ),
+                        bottom: BorderSide(
+                          width: 2.2,
+                          color: FinanceSurface.ink(context).withValues(alpha: 0.85),
+                        ),
                       ),
+                    ),
+                    titlesData: const FlTitlesData(
+                      topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    ),
+                    barGroups: [
+                      for (var i = 0; i < items.length; i++)
+                        BarChartGroupData(
+                          x: i,
+                          barRods: [
+                            BarChartRodData(
+                              toY: items[i].amountBaisa.toDouble(),
+                              color: colorOf(items[i]),
+                              width: barWidth,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(6),
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
-              ],
+                ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < categoryTotals.length; i++)
-                Padding(
+          const SizedBox(width: 12),
+          Flexible(
+            flex: 6,
+            child: ListView.builder(
+              padding: EdgeInsets.zero,
+              itemCount: items.length,
+              itemBuilder: (context, i) {
+                final item = items[i];
+                final color = colorOf(item);
+                return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Row(
                     children: [
                       Padding(
                         padding: const EdgeInsetsDirectional.only(end: 8),
-                        child: CategoryIcon(
-                          categoryTotals[i].id,
-                          categoryTileColor(categoryTotals[i].id),
-                          22,
-                        ),
+                        child: CategoryIcon(item.id, color, 22),
                       ),
                       Expanded(
-                        child: Text(
-                          categoryTotals[i].name,
+                        child: CategoryNameLine(
+                          name: item.id == kSpendingChartSavingsId
+                              ? AppI18n.t(context, en: 'Savings', ar: 'الادخار')
+                              : (expenseCategoryById(item.id)?.label(context) ??
+                                  item.name),
+                          categoryId: item.id,
+                          maxLines: 1,
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             color: FinanceSurface.ink(context),
@@ -327,7 +368,7 @@ class CategoryChart extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${(categoryTotals[i].percent * 100).round()}%',
+                        '${item.percent}%',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           color: FinanceSurface.ink(context),
@@ -335,11 +376,12 @@ class CategoryChart extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-            ],
+                );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -362,6 +404,12 @@ class ReportTransactionRow extends StatelessWidget {
       typeLabel = 'Income';
       typeIcon = Icons.south_west_rounded;
       iconBg = const Color(0xFFE6F6EC);
+    } else if (transaction.isSavingWithdrawal) {
+      amountColor = const Color(0xFFD4A017);
+      sign = OmrSign.minus;
+      typeLabel = 'Withdrawal';
+      typeIcon = Icons.savings_outlined;
+      iconBg = const Color(0xFFFFF4D6);
     } else if (transaction.isSaving) {
       amountColor = const Color(0xFFD4A017);
       sign = OmrSign.plus;

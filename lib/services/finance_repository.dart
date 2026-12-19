@@ -4,6 +4,8 @@ import '../constants/categories.dart';
 import '../core/finance_calculator.dart';
 import '../core/transaction_validator.dart';
 import '../models/home_finance_data.dart';
+import '../models/savings_goal.dart';
+import '../utils/savings_logic.dart';
 
 class FinanceRepository {
   FinanceRepository({FirebaseDatabase? database})
@@ -30,6 +32,7 @@ class FinanceRepository {
     String? category,
     DateTime? date,
     String? billerId,
+    String? goalId,
   }) async {
     if (amountBaisa <= 0) {
       throw ArgumentError('Enter an amount greater than 0');
@@ -38,23 +41,58 @@ class FinanceRepository {
     final check = TransactionValidator(
       FinanceCalculator.fromFinance(current.transactions),
     ).validateAdd(
-      kind: kind.name,
+      kind: kind.storageName,
       amountBaisa: amountBaisa,
       category: category,
     );
     if (!check.ok) {
       throw ArgumentError(check.message);
     }
+    final linkedGoal = goalId?.trim() ?? '';
+    if (linkedGoal.isNotEmpty &&
+        (kind == TransactionKind.saving ||
+            kind == TransactionKind.savingWithdrawal)) {
+      final message = kind == TransactionKind.saving
+          ? savingsDepositError(
+              amountBaisa: amountBaisa,
+              availableBaisa: current.totalBalance,
+              remainingBaisa: _goalRemaining(current, linkedGoal),
+              hasGoal: _goalById(current, linkedGoal) != null,
+            )
+          : savingsWithdrawError(
+              amountBaisa: amountBaisa,
+              savedBaisa: savedForGoal(linkedGoal, current.transactions),
+              hasGoal: true,
+            );
+      if (message != null) throw ArgumentError(message);
+    }
     final when = date ?? DateTime.now();
+    final storedKind = kind == TransactionKind.savingWithdrawal
+        ? TransactionKind.saving.storageName
+        : kind.storageName;
     final row = <String, Object>{
-      'kind': kind.name,
+      'kind': storedKind,
       'amountBaisa': amountBaisa,
       'note': note.trim(),
       'createdAt': when.toUtc().toIso8601String(),
     };
+    if (kind == TransactionKind.saving ||
+        kind == TransactionKind.savingWithdrawal) {
+      row['direction'] =
+          kind == TransactionKind.savingWithdrawal ? 'withdrawal' : 'deposit';
+    }
     final cat = category?.trim();
     if (kind == TransactionKind.expense && cat != null && cat.isNotEmpty) {
+      if (isCategoryUnavailable(normalizeExpenseCategoryId(cat))) {
+        throw ArgumentError('This category is no longer available.');
+      }
       row['category'] = cat;
+    }
+    final goal = goalId?.trim() ?? '';
+    if ((kind == TransactionKind.saving ||
+            kind == TransactionKind.savingWithdrawal) &&
+        goal.isNotEmpty) {
+      row['goalId'] = goal;
     }
     final biller = billerId?.trim() ?? '';
     if (biller.isNotEmpty) {
@@ -112,10 +150,14 @@ class FinanceRepository {
         FinanceCalculator.fromFinance(current.transactions),
       );
       final check = old == null
-          ? validator.validateAdd(kind: kind.name, amountBaisa: amountBaisa, category: category)
+          ? validator.validateAdd(
+              kind: kind.storageName,
+              amountBaisa: amountBaisa,
+              category: category,
+            )
           : validator.validateEdit(
               old: old,
-              kind: kind.name,
+              kind: kind.storageName,
               amountBaisa: amountBaisa,
               category: category,
             );
@@ -142,7 +184,7 @@ class FinanceRepository {
     String? category,
   }) {
     final row = <String, Object?>{
-      'kind': kind.name,
+      'kind': kind.storageName,
       'amountBaisa': amountBaisa,
       'note': note.trim(),
     };
@@ -153,6 +195,39 @@ class FinanceRepository {
       row['category'] = null;
     }
     return _root.child(uid).child('transactions').child(id).update(row);
+  }
+
+  Future<String> createSavingsGoal({
+    required String uid,
+    required String name,
+    required int targetBaisa,
+    String description = '',
+    DateTime? targetDate,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Enter a goal name');
+    }
+    final targetError = savingsGoalTargetError(targetBaisa);
+    if (targetError != null) {
+      throw ArgumentError(targetError);
+    }
+    final row = <String, Object>{
+      'name': trimmed,
+      'targetBaisa': targetBaisa,
+      'description': description.trim(),
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    if (targetDate != null) {
+      row['targetDate'] = DateTime(
+        targetDate.year,
+        targetDate.month,
+        targetDate.day,
+      ).toIso8601String();
+    }
+    final ref = _root.child(uid).child('savingsGoals').push();
+    await ref.set(row);
+    return ref.key ?? '';
   }
 
   Future<void> addBill({
@@ -171,6 +246,22 @@ class FinanceRepository {
     });
   }
 
+  SavingsGoal? _goalById(HomeFinanceData data, String goalId) {
+    for (final goal in data.savingsGoals) {
+      if (goal.id == goalId) return goal;
+    }
+    return null;
+  }
+
+  int _goalRemaining(HomeFinanceData data, String goalId) {
+    final goal = _goalById(data, goalId);
+    if (goal == null) return 0;
+    return goalRemainingBaisa(
+      targetBaisa: goal.targetBaisa,
+      savedBaisa: savedForGoal(goalId, data.transactions),
+    );
+  }
+
   HomeFinanceData _parse(Object? value) {
     if (value is! Map) return HomeFinanceData.empty();
     final root = _asMap(value);
@@ -179,10 +270,15 @@ class FinanceRepository {
     final txMap = _asMap(root['transactions']);
     for (final entry in txMap.entries) {
       final row = _asMap(entry.value);
-      final kind = transactionKindFromStorage(row['kind']?.toString());
+      var kind = transactionKindFromStorage(row['kind']?.toString());
+      final direction = row['direction']?.toString().trim().toLowerCase();
+      if (kind == TransactionKind.saving && direction == 'withdrawal') {
+        kind = TransactionKind.savingWithdrawal;
+      }
       final amount = _asInt(row['amountBaisa'] ?? row['amount']);
       if (kind == null || amount <= 0) continue;
       final category = row['category']?.toString().trim();
+      final goalId = row['goalId']?.toString().trim();
       transactions.add(
         FinanceTransaction(
           id: entry.key,
@@ -195,6 +291,27 @@ class FinanceRepository {
           category: kind == TransactionKind.expense
               ? normalizeExpenseCategoryId(category)
               : ((category == null || category.isEmpty) ? null : category),
+          goalId: (goalId == null || goalId.isEmpty) ? null : goalId,
+        ),
+      );
+    }
+
+    final goals = <SavingsGoal>[];
+    final goalMap = _asMap(root['savingsGoals']);
+    for (final entry in goalMap.entries) {
+      final row = _asMap(entry.value);
+      final name = row['name']?.toString().trim() ?? '';
+      final target = _asInt(row['targetBaisa']);
+      if (name.isEmpty || target <= 0) continue;
+      goals.add(
+        SavingsGoal(
+          id: entry.key,
+          name: name,
+          targetBaisa: target,
+          description: row['description']?.toString() ?? '',
+          targetDate: DateTime.tryParse(row['targetDate']?.toString() ?? ''),
+          createdAt: DateTime.tryParse(row['createdAt']?.toString() ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0),
         ),
       );
     }
@@ -229,6 +346,7 @@ class FinanceRepository {
     return HomeFinanceData.fromRecords(
       transactions: transactions,
       bills: bills,
+      savingsGoals: goals,
     );
   }
 

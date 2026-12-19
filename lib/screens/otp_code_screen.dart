@@ -300,7 +300,6 @@ class _OtpCodeScreenState extends State<OtpCodeScreen> {
                                         controller: _codeCtrl,
                                         focusNode: _focus,
                                         autofocus: true,
-                                        showCursor: false,
                                         enableInteractiveSelection: true,
                                         keyboardType: TextInputType.number,
                                         textInputAction: TextInputAction.done,

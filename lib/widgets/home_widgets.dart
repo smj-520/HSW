@@ -782,6 +782,8 @@ extension QuickActionsKind on TransactionKind {
         return 'Add Income';
       case TransactionKind.saving:
         return 'Add Saving';
+      case TransactionKind.savingWithdrawal:
+        return 'Withdraw Saving';
     }
   }
 
@@ -793,6 +795,8 @@ extension QuickActionsKind on TransactionKind {
         return AppI18n.t(context, en: 'Add Income', ar: 'إضافة دخل');
       case TransactionKind.saving:
         return AppI18n.t(context, en: 'Add Saving', ar: 'إضافة ادخار');
+      case TransactionKind.savingWithdrawal:
+        return AppI18n.t(context, en: 'Withdraw Saving', ar: 'سحب ادخار');
     }
   }
 }

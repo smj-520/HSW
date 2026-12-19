@@ -7,13 +7,13 @@ import 'package:flutter/material.dart';
 import '../constants/biller_categories.dart';
 import '../models/admin_models.dart';
 import '../services/admin_services.dart';
-import '../models/budget_models.dart';
 import '../widgets/budget_widgets.dart';
 import '../core/budget_calculator.dart';
 import '../core/money.dart';
 import '../models/home_finance_data.dart';
 import '../services/app_i18n.dart';
 import '../services/budget_service.dart';
+import '../services/category_catalog.dart';
 import '../services/finance_repository.dart';
 import '../theme/app_colors.dart';
 import '../utils/amount_validator.dart';
@@ -66,6 +66,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _note.text = widget.existingNote!;
       
     }
+    CategoryCatalog.instance.addListener(_onCatalog);
+    CategoryCatalog.instance.start();
     if (widget.kind == TransactionKind.expense) {
       _billerSub = BillerService().watchBillerList().listen(
         (list) {
@@ -83,8 +85,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
   }
 
+  void _onCatalog() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    CategoryCatalog.instance.removeListener(_onCatalog);
     _billerSub?.cancel();
     _amount.dispose();
     _note.dispose();
@@ -105,6 +112,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       case TransactionKind.income:
         return AppColors.homeIncome;
       case TransactionKind.saving:
+      case TransactionKind.savingWithdrawal:
         return AppColors.homeSaving;
     }
   }
@@ -365,159 +373,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 }
 
-class AddBillScreen extends StatefulWidget {
-  const AddBillScreen({super.key});
-
-  @override
-  State<AddBillScreen> createState() => _AddBillScreenState();
-}
-
-class _AddBillScreenState extends State<AddBillScreen> {
-  final _name = TextEditingController();
-  DateTime _due = DateTime.now().add(const Duration(days: 1));
-  bool _saving = false;
-  String? _error;
-  List<BillerModel> billerList = [];
-  String? selectedBillerId;
-
-  @override
-  void initState() {
-    super.initState();
-    loadBillers();
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  Future<void> loadBillers() async {
-    try {
-      final list = await BillerService().loadBillerList();
-      if (!mounted) return;
-      setState(() => billerList = list);
-    } catch (_) {}
-  }
-
-  void pickBiller(String? id) {
-    setState(() => selectedBillerId = id);
-    if (id == null) return;
-    for (final biller in billerList) {
-      if (biller.id == id) {
-        _name.text = biller.name;
-        break;
-      }
-    }
-  }
-
-  Future<void> _pickDue() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _due,
-      firstDate: DateTime.now().subtract(const Duration(days: 365)),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
-    );
-    if (picked != null) setState(() => _due = picked);
-  }
-
-  Future<void> _save() async {
-    final name = _name.text.trim();
-    if (name.isEmpty) {
-      setState(() => _error = 'Enter a bill name');
-      return;
-    }
-    final uid = _sessionUid();
-    if (uid == null) {
-      setState(() => _error = 'You must be signed in to save');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await FinanceRepository().addBill(uid: uid, name: name, dueDate: _due);
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop(true);
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Bill saved')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = 'Could not save: $e';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        title: const Text('Add bill'),
-      ),
-      body: ResponsiveContent(
-      child: ListView(
-        padding: EdgeInsets.all(responsivePagePaddingX(MediaQuery.sizeOf(context).width).clamp(16, 28)),
-        children: [
-          if (billerList.isNotEmpty) ...[
-            const Text('Pick a biller'),
-            const SizedBox(height: 8),
-            DropdownButton<String>(
-              isExpanded: true,
-              value: selectedBillerId,
-              hint: const Text('Choose from admin list'),
-              items: [
-                for (final biller in billerList)
-                  DropdownMenuItem(
-                    value: biller.id,
-                    child: Text('${biller.name} (${biller.category})'),
-                  ),
-              ],
-              onChanged: _saving ? null : pickBiller,
-            ),
-            const SizedBox(height: 16),
-          ],
-          TextField(
-            controller: _name,
-            enabled: !_saving,
-            decoration: const InputDecoration(
-              labelText: 'Bill name',
-              hintText: 'Electricity, Internet, …',
-            ),
-          ),
-          const SizedBox(height: 16),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Due date'),
-            subtitle: Text(
-              '${_due.year}-${_due.month.toString().padLeft(2, '0')}-${_due.day.toString().padLeft(2, '0')}',
-            ),
-            trailing: const Icon(Icons.calendar_today_outlined),
-            onTap: _saving ? null : _pickDue,
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: AppColors.homeExpense)),
-          ],
-          const SizedBox(height: 24),
-          PrimaryActionButton(
-            label: 'Save bill',
-            isLoading: _saving,
-            onPressed: _saving ? null : _save,
-          ),
-        ],
-      ),
-      ),
-    );
-  }
-}
-
 class AddTransactionPickerSheet extends StatelessWidget {
   const AddTransactionPickerSheet({super.key, required this.onSelected});
 
@@ -567,262 +422,6 @@ class AddTransactionPickerSheet extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class TransactionsScreen extends StatelessWidget {
-  const TransactionsScreen({super.key, required this.data});
-
-  final HomeFinanceData data;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Transactions',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (data.transactions.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text(
-                  'No transactions yet',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 15),
-                ),
-              )
-            else ...[
-              for (final tx in data.transactions) _txTile(context, tx),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _txTile(BuildContext context, FinanceTransaction tx) {
-    final Color color;
-    final OmrSign sign;
-    final String title;
-    switch (tx.kind) {
-      case TransactionKind.expense:
-        color = AppColors.homeExpense;
-        sign = OmrSign.minus;
-        title = 'Expense';
-      case TransactionKind.income:
-        color = AppColors.homeIncome;
-        sign = OmrSign.plus;
-        title = 'Income';
-      case TransactionKind.saving:
-        color = AppColors.homeSaving;
-        sign = OmrSign.plus;
-        title = 'Saving';
-    }
-    final note = tx.note.trim();
-    final categoryName = findBudgetCategory(tx.category)?.name;
-    final subtitle = note.isNotEmpty
-        ? note
-        : (categoryName ?? title);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  subtitle,
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                if (categoryName != null && note.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    categoryName,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Text(
-            formatOmr(tx.amountBaisa, sign: sign),
-            style: TextStyle(color: color, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class ReportScreen extends StatelessWidget {
-  const ReportScreen({super.key, required this.data});
-
-  final HomeFinanceData data;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Report',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text('Balance ${formatOmr(data.totalBalance)}'),
-              const SizedBox(height: 8),
-              Text('Income ${formatOmr(data.totalIncome)}'),
-              const SizedBox(height: 8),
-              Text('Expense ${formatOmr(data.totalExpense)}'),
-              const SizedBox(height: 8),
-              Text('Saving ${formatOmr(data.totalSaving)}'),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class BillsListScreen extends StatelessWidget {
-  const BillsListScreen({
-    super.key,
-    required this.bills,
-    this.now,
-    this.onAddBill,
-  });
-
-  final List<BillItem> bills;
-  final DateTime? now;
-  final VoidCallback? onAddBill;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        title: const Text('Bills Reminder'),
-        actions: [
-          if (onAddBill != null)
-            IconButton(
-              tooltip: 'Add bill',
-              onPressed: onAddBill,
-              icon: const Icon(Icons.add_rounded),
-            ),
-        ],
-      ),
-      body: bills.isEmpty
-          ? Center(
-              child: Text(
-                'No bills yet',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 15),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: bills.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final bill = bills[index];
-                return Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).cardColor,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        bill.name,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(formatBillDue(bill.dueDate, now: now)),
-                    ],
-                  ),
-                );
-              },
-            ),
-    );
-  }
-}
-
-class NotificationsScreen extends StatelessWidget {
-  const NotificationsScreen({
-    super.key,
-    required this.bills,
-    this.now,
-    this.budgetWarnings = const [],
-  });
-
-  final List<BillItem> bills;
-  final DateTime? now;
-  final List<String> budgetWarnings;
-
-  @override
-  Widget build(BuildContext context) {
-    final empty = bills.isEmpty && budgetWarnings.isEmpty;
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        title: const Text('Notifications'),
-      ),
-      body: empty
-          ? Center(
-              child: Text(
-                'No bills yet',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                for (final warning in budgetWarnings)
-                  ListTile(
-                    leading: const Icon(Icons.warning_amber_rounded, color: Color(0xFFE24B4A)),
-                    title: Text(warning),
-                  ),
-                for (final bill in bills)
-                  ListTile(
-                    leading: const Icon(Icons.notifications_outlined),
-                    title: Text(bill.name),
-                    subtitle: Text(formatBillDue(bill.dueDate, now: now)),
-                  ),
-              ],
-            ),
     );
   }
 }

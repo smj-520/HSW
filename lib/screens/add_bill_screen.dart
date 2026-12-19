@@ -12,7 +12,9 @@ import '../services/bill_service.dart';
 import '../utils/admin_logic.dart';
 import '../utils/app_messages.dart';
 import '../utils/wallet_tc_logic.dart';
+import '../constants/categories.dart';
 import '../widgets/category_icon.dart';
+import '../widgets/category_status.dart';
 import '../widgets/responsive_layout.dart';
 
 class AddBillScreen extends StatefulWidget {
@@ -206,7 +208,7 @@ class _AddBillScreenState extends State<AddBillScreen> {
 
   List<DropdownMenuItem<String>> categoryItems() {
     return [
-      for (final option in kBillerCategories)
+      for (final option in billerCategoryOptionsForSelection(currentId: _categoryId))
         DropdownMenuItem(
           value: option.id,
           child: Row(
@@ -214,9 +216,10 @@ class _AddBillScreenState extends State<AddBillScreen> {
               CategoryIcon(option.id, categoryTileColor(option.id), 28),
               const SizedBox(width: 10),
               Flexible(
-                child: Text(
-                  AppI18n.t(context, en: option.en, ar: option.ar),
-                  overflow: TextOverflow.ellipsis,
+                child: CategoryNameLine(
+                  name: AppI18n.t(context, en: option.en, ar: option.ar),
+                  categoryId: option.id,
+                  maxLines: 1,
                 ),
               ),
             ],
@@ -293,7 +296,13 @@ class _AddBillScreenState extends State<AddBillScreen> {
                 items: categoryItems(),
                 onChanged: isLoading
                     ? null
-                    : (id) => setState(() => _categoryId = id),
+                    : (id) {
+                        if (isCategoryUnavailable(id)) {
+                          showCategoryUnavailableMessage(context);
+                          return;
+                        }
+                        setState(() => _categoryId = id);
+                      },
               ),
               const SizedBox(height: 20),
               Text(

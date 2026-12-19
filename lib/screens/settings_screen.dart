@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:phone_numbers_parser/phone_numbers_parser.dart';
 import '../navigation/app_transitions.dart';
 import '../services/app_i18n.dart';
@@ -18,8 +19,13 @@ import '../widgets/responsive_layout.dart';
 import '../widgets/styled_country_phone_field.dart';
 import './about_application_page.dart';
 import './ai_chatbot_screen.dart';
+import './help_guide_screen.dart';
 import './login_screen.dart';
 import './send_feedback_screen.dart';
+import '../core/money.dart';
+import '../services/bill_reminder_service.dart';
+import '../services/notification_preference_service.dart';
+import '../services/wallet_alert_service.dart';
 
 
 class SettingsScreen extends StatefulWidget {
@@ -33,12 +39,71 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
+  void initState() {
+    super.initState();
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) {
+        NotificationPreferenceService.instance.bind(uid);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setAppNotificationsEnabled(bool enabled) async {
+    final prefs = NotificationPreferenceService.instance;
+    await prefs.setEnabled(enabled);
+    if (!enabled) {
+      await BillReminderService.instance.cancelAll();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              'Application notifications are off. Bills and budgets are unchanged.',
+              'تم إيقاف إشعارات التطبيق. الفواتير والميزانيات لم تتغير.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final granted = await BillReminderService.instance.requestPermissions();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      await BillReminderService.instance.rescheduleUnpaid(uid);
+    }
+    if (!mounted) return;
+    if (!granted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(
+            context.tr(
+              'App notifications are on, but the device permission is denied. Enable notifications in system settings.',
+              'إشعارات التطبيق مفعّلة، لكن صلاحية الجهاز مرفوضة. فعّلها من إعدادات النظام.',
+            ),
+          ),
+          action: SnackBarAction(
+            label: context.tr('Settings', 'الإعدادات'),
+            onPressed: openAppSettings,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final settings = AppSettingsController.instance;
 
     return AnimatedBuilder(
-      animation: settings,
+      animation: Listenable.merge([
+        settings,
+        NotificationPreferenceService.instance,
+      ]),
       builder: (context, _) {
+        final notifyPrefs = NotificationPreferenceService.instance;
         return Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           appBar: AppBar(
@@ -84,10 +149,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: context.tr('Feedback', 'ملاحظات'),
                       child: _optionTile(
                         icon: Icons.rate_review_outlined,
-                        title: context.tr('Send feedback', 'إرسال ملاحظات'),
+                        title: context.tr('Feedback', 'ملاحظات'),
                         subtitle: context.tr(
-                          'Tell the admin what you think',
-                          'أخبر المدير برأيك',
+                          'Send a message and see admin replies',
+                          'أرسل رسالة وشاهد رد المسؤول',
                         ),
                         onTap: () {
                           Navigator.of(context).push(
@@ -151,18 +216,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   AnimatedAppear(
                     index: 3,
                     child: _sectionCard(
+                      title: context.tr(
+                        'Notification Settings',
+                        'إعدادات الإشعارات',
+                      ),
+                      child: Column(
+                        children: [
+                          _optionTile(
+                            icon: Icons.notifications_active_outlined,
+                            title: context.tr(
+                              'Enable Notifications',
+                              'تفعيل الإشعارات',
+                            ),
+                            subtitle: notifyPrefs.enabled
+                                ? context.tr('ON', 'تشغيل')
+                                : context.tr('OFF', 'إيقاف'),
+                            trailing: SettingsSwitch(
+                              value: notifyPrefs.enabled,
+                              onChanged: _setAppNotificationsEnabled,
+                            ),
+                            onTap: () => _setAppNotificationsEnabled(
+                              !notifyPrefs.enabled,
+                            ),
+                          ),
+                          _optionTile(
+                            icon: Icons.volume_up_outlined,
+                            title: context.tr(
+                              'Notification sounds',
+                              'أصوات الإشعارات',
+                            ),
+                            subtitle: settings.notificationSoundEnabled
+                                ? context.tr('Enabled', 'مفعل')
+                                : context.tr('Disabled', 'غير مفعل'),
+                            trailing: SettingsSwitch(
+                              value: settings.notificationSoundEnabled,
+                              onChanged: notifyPrefs.enabled
+                                  ? (value) {
+                                      settings.setNotificationSoundEnabled(
+                                        value,
+                                      );
+                                    }
+                                  : null,
+                            ),
+                            onTap: notifyPrefs.enabled
+                                ? () {
+                                    settings.setNotificationSoundEnabled(
+                                      !settings.notificationSoundEnabled,
+                                    );
+                                  }
+                                : () {},
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (!widget.isAdmin) ...[
+                  const SizedBox(height: 12),
+                  AnimatedAppear(
+                    index: 4,
+                    child: _sectionCard(
                       title: context.tr('Assistant', 'المساعد'),
                       child: _optionTile(
                         icon: Icons.smart_toy_outlined,
                         title: AppI18n.t(
                           context,
-                          en: 'AI Chatbot',
-                          ar: 'محادثة الذكاء الاصطناعي',
+                          en: 'AI Assistant',
+                          ar: 'المساعد الذكي',
                         ),
                         subtitle: AppI18n.t(
                           context,
-                          en: 'Open the assistant (integration ready)',
-                          ar: 'فتح المساعد (جاهز للربط)',
+                          en: 'FAQs about Hostel Student Wallet',
+                          ar: 'أسئلة شائعة عن محفظة الطالب السكني',
                         ),
                         onTap: () async {
                           await Navigator.of(context).push(
@@ -178,11 +303,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
                 const SizedBox(height: 12),
                 AnimatedAppear(
-                  index: widget.isAdmin ? 3 : 4,
+                  index: widget.isAdmin ? 3 : 5,
                   child: _sectionCard(
                     title: context.tr('More', 'المزيد'),
                     child: Column(
                       children: [
+                        if (!widget.isAdmin)
+                          _optionTile(
+                            icon: Icons.help_outline_rounded,
+                            title: context.tr('Help & Support Guide', 'دليل المساعدة والدعم'),
+                            subtitle: context.tr(
+                              'How to use Home, bills, budget and more',
+                              'كيف تستخدم الرئيسية والفواتير والميزانية والمزيد',
+                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                AppTransitions.fadeSlideSheet(
+                                  const HelpGuideScreen(),
+                                  routeName: '/settings/help',
+                                ),
+                              );
+                            },
+                          ),
+                        if (!widget.isAdmin)
+                          _optionTile(
+                            icon: Icons.notifications_active_outlined,
+                            title: context.tr('Low balance alert', 'تنبيه الرصيد المنخفض'),
+                            subtitle: context.tr(
+                              'Set when the app should warn you',
+                              'حدد متى يجب أن يحذرك التطبيق',
+                            ),
+                            onTap: () => _editLowBalance(context),
+                          ),
                         _optionTile(
                           icon: Icons.privacy_tip_outlined,
                           title: context.tr('Privacy & Terms', 'الخصوصية والشروط'),
@@ -221,7 +373,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 16),
                 AnimatedAppear(
-                  index: widget.isAdmin ? 4 : 5,
+                  index: widget.isAdmin ? 4 : 6,
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -345,34 +497,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _sectionCard({required String title, required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.22 : 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+  Future<void> _editLowBalance(BuildContext context) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    final service = WalletAlertService();
+    final current = await service.loadLowBalanceThreshold(uid);
+    if (!context.mounted) return;
+    final controller = TextEditingController(text: Money.baisaToOmr(current));
+    final saved = await showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text(
+            context.tr('Low balance alert', 'تنبيه الرصيد المنخفض'),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: Theme.of(context).colorScheme.onSurface,
+          content: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: context.tr('Threshold (OMR)', 'الحد (ر.ع)'),
+              hintText: '10.000',
             ),
           ),
-          const SizedBox(height: 12),
-          child,
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.tr('Cancel', 'إلغاء')),
+            ),
+            TextButton(
+              onPressed: () {
+                final parsed = Money.omrToBaisa(controller.text);
+                if (!parsed.ok) return;
+                Navigator.pop(ctx, parsed.baisa);
+              },
+              child: Text(context.tr('Save', 'حفظ')),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    if (saved == null) return;
+    await service.saveLowBalanceThreshold(uid, saved);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr(
+            'Low balance alert set to ${formatOmr(saved)}',
+            'تم ضبط تنبيه الرصيد المنخفض على ${formatOmr(saved)}',
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionCard({required String title, required Widget child}) {
+    return Material(
+      color: Theme.of(context).cardColor,
+      elevation: 3,
+      shadowColor: Colors.black.withValues(
+        alpha: Theme.of(context).brightness == Brightness.dark ? 0.22 : 0.08,
+      ),
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -382,6 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String title,
     required String subtitle,
     required VoidCallback onTap,
+    Widget? trailing,
   }) {
     return ListTile(
       onTap: onTap,
@@ -392,7 +597,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 18),
+      trailing: trailing ??
+          const Icon(Icons.arrow_forward_ios_rounded, size: 18),
     );
   }
 }
@@ -801,6 +1007,27 @@ class _PasswordSettingsPageState extends State<_PasswordSettingsPage> {
   }
 }
 
+class SettingsSwitch extends StatelessWidget {
+  const SettingsSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Switch.adaptive(
+      value: value,
+      activeTrackColor: AppColors.success.withValues(alpha: 0.45),
+      activeThumbColor: AppColors.success,
+      onChanged: onChanged,
+    );
+  }
+}
+
 class _AppearanceLanguagePage extends StatefulWidget {
   const _AppearanceLanguagePage();
 
@@ -846,14 +1073,10 @@ class _AppearanceLanguagePageState extends State<_AppearanceLanguagePage> {
                       ? context.tr('Enabled', 'مفعل')
                       : context.tr('Disabled', 'غير مفعل'),
                 ),
-                trailing: IconButton(
-                  icon: Icon(
-                    darkOn ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
-                    color: darkOn ? AppColors.success : AppColors.error,
-                    size: 36,
-                  ),
-                  onPressed: () {
-                    final next = darkOn ? ThemeMode.light : ThemeMode.dark;
+                trailing: SettingsSwitch(
+                  value: darkOn,
+                  onChanged: (value) {
+                    final next = value ? ThemeMode.dark : ThemeMode.light;
                     settings.setThemeMode(next);
                     _showSuccess(
                       next == ThemeMode.dark
@@ -879,14 +1102,10 @@ class _AppearanceLanguagePageState extends State<_AppearanceLanguagePage> {
                       ? context.tr('Enabled', 'مفعلة')
                       : context.tr('Disabled', 'غير مفعلة'),
                 ),
-                trailing: IconButton(
-                  icon: Icon(
-                    arabicOn ? Icons.toggle_on_rounded : Icons.toggle_off_rounded,
-                    color: arabicOn ? AppColors.success : AppColors.error,
-                    size: 36,
-                  ),
-                  onPressed: () {
-                    final nextLang = arabicOn ? 'en' : 'ar';
+                trailing: SettingsSwitch(
+                  value: arabicOn,
+                  onChanged: (value) {
+                    final nextLang = value ? 'ar' : 'en';
                     settings.setLanguage(nextLang);
                     _showSuccess(
                       nextLang == 'ar'

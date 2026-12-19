@@ -20,4 +20,5 @@ class TransactionModel {
   bool get isIncome => type == 'income';
   bool get isExpense => type == 'expense';
   bool get isSaving => type == 'saving';
+  bool get isSavingWithdrawal => type == 'saving_withdrawal';
 }

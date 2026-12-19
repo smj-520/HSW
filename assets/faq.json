@@ -1,0 +1,272 @@
+[
+  {
+    "id": "register",
+    "keywords_en": ["register", "sign up", "create account", "new account"],
+    "keywords_ar": ["تسجيل", "حساب جديد", "إنشاء حساب"],
+    "question_en": "How do I register?",
+    "question_ar": "كيف أسجّل حساباً؟",
+    "answer_en": "Open Register, enter your name, email, phone, and password. The app sends an email OTP. Enter the code to finish creating a student account.",
+    "answer_ar": "افتح التسجيل وأدخل الاسم والبريد والجوال وكلمة المرور. يرسل التطبيق رمز تحقق إلى البريد. أدخل الرمز لإكمال إنشاء حساب الطالب."
+  },
+  {
+    "id": "login",
+    "keywords_en": ["login", "sign in", "log in"],
+    "keywords_ar": ["دخول", "تسجيل الدخول"],
+    "question_en": "How do I log in?",
+    "question_ar": "كيف أسجّل الدخول؟",
+    "answer_en": "Open Login, enter the email and password you registered with, then tap Log in. You can use Remember me to save the email on this device.",
+    "answer_ar": "افتح تسجيل الدخول وأدخل البريد وكلمة المرور ثم اضغط دخول. يمكنك اختيار تذكرني لحفظ البريد على هذا الجهاز."
+  },
+  {
+    "id": "otp",
+    "keywords_en": ["otp", "verification code", "email code"],
+    "keywords_ar": ["رمز", "تحقق", "otp"],
+    "question_en": "What is the OTP used for?",
+    "question_ar": "لماذا يُستخدم رمز التحقق؟",
+    "answer_en": "An email OTP confirms registration and password reset. Enter the code on the verification screen before the timer expires. You can resend if allowed.",
+    "answer_ar": "رمز البريد يؤكد التسجيل وإعادة تعيين كلمة المرور. أدخله في شاشة التحقق قبل انتهاء الوقت. يمكنك إعادة الإرسال إن سُمح بذلك."
+  },
+  {
+    "id": "forgot-password",
+    "keywords_en": ["forgot", "reset password", "password"],
+    "keywords_ar": ["نسيت", "كلمة المرور", "إعادة تعيين"],
+    "question_en": "How do I reset my password?",
+    "question_ar": "كيف أعيد تعيين كلمة المرور؟",
+    "answer_en": "On Login tap Forgot password, enter your email, verify the OTP, then set a new password on the reset screen.",
+    "answer_ar": "من تسجيل الدخول اضغط نسيت كلمة المرور، أدخل بريدك، أكّد رمز التحقق، ثم عيّن كلمة مرور جديدة."
+  },
+  {
+    "id": "roles",
+    "keywords_en": ["role", "admin", "user", "student"],
+    "keywords_ar": ["دور", "مسؤول", "مستخدم", "طالب"],
+    "question_en": "What are the User and Admin roles?",
+    "question_ar": "ما الفرق بين المستخدم والمسؤول؟",
+    "answer_en": "A User (student) tracks income, expenses, savings, budgets, and bills. An Admin manages students, billers, categories, reports, and feedback. The role is stored on the user profile.",
+    "answer_ar": "المستخدم (الطالب) يتابع الدخل والمصروف والادخار والميزانية والفواتير. المسؤول يدير الطلاب والجهات والفئات والتقارير والملاحظات. الدور محفوظ في ملف المستخدم."
+  },
+  {
+    "id": "blocked",
+    "keywords_en": ["blocked", "block", "cannot login"],
+    "keywords_ar": ["حظر", "محظور"],
+    "question_en": "What happens if an account is blocked?",
+    "question_ar": "ماذا يحدث إذا حُظر الحساب؟",
+    "answer_en": "An admin can block a student. A blocked account cannot use the wallet until an admin unblocks it.",
+    "answer_ar": "يمكن للمسؤول حظر طالب. الحساب المحظور لا يستخدم المحفظة حتى يُرفع الحظر."
+  },
+  {
+    "id": "add-expense",
+    "keywords_en": ["expense", "spend", "add expense"],
+    "keywords_ar": ["مصروف", "إنفاق", "إضافة مصروف"],
+    "question_en": "How do I add an expense?",
+    "question_ar": "كيف أضيف مصروف؟",
+    "answer_en": "On Home tap the center green Add (+) button and choose Expense, or tap a category icon on the Home wheel. Enter an amount in OMR with 3 decimals, a category, and save.",
+    "answer_ar": "من الرئيسية اضغط زر الإضافة الأخضر (+) في الوسط واختر مصروف، أو اضغط أيقونة فئة في العجلة. أدخل المبلغ بالريال العماني بثلاث خانات عشرية والفئة ثم احفظ."
+  },
+  {
+    "id": "add-income",
+    "keywords_en": ["income", "add income", "salary"],
+    "keywords_ar": ["دخل", "إضافة دخل"],
+    "question_en": "How do I add income?",
+    "question_ar": "كيف أضيف دخلاً؟",
+    "answer_en": "Tap Add (+) on the bottom bar, choose Income, enter an amount greater than 0 in OMR (3 decimals), optional note, and save.",
+    "answer_ar": "اضغط إضافة (+) في الشريط السفلي، اختر دخل، أدخل مبلغاً أكبر من صفر بالريال العماني (ثلاث خانات)، وملاحظة اختيارية، ثم احفظ."
+  },
+  {
+    "id": "add-saving",
+    "keywords_en": ["saving", "savings", "save money"],
+    "keywords_ar": ["ادخار", "توفير"],
+    "question_en": "How do I record savings?",
+    "question_ar": "كيف أسجّل ادخاراً؟",
+    "answer_en": "Tap Add (+) and choose Saving. Savings reduce available balance. You cannot save more than the available balance.",
+    "answer_ar": "اضغط إضافة (+) واختر ادخار. الادخار يقلل الرصيد المتاح. لا يمكنك ادخار أكثر من الرصيد المتاح."
+  },
+  {
+    "id": "omr",
+    "keywords_en": ["omr", "amount", "decimals", "baisa"],
+    "keywords_ar": ["ريال", "مبلغ", "عماني"],
+    "question_en": "How should I enter amounts?",
+    "question_ar": "كيف أدخل المبالغ؟",
+    "answer_en": "All money is in OMR with 3 decimal places (baisa). Amounts must be numbers greater than 0. Invalid amounts are not saved.",
+    "answer_ar": "كل المبالغ بالريال العماني وثلاث خانات عشرية. يجب أن يكون المبلغ رقماً أكبر من صفر. المبالغ غير الصحيحة لا تُحفظ."
+  },
+  {
+    "id": "categories",
+    "keywords_en": ["category", "categories", "food", "transport"],
+    "keywords_ar": ["فئة", "فئات", "أكل", "مواصلات"],
+    "question_en": "What expense categories are there?",
+    "question_ar": "ما فئات المصروف؟",
+    "answer_en": "Students pick categories such as Hostel fees, Mess & food, Laundry, Transport, Study, Mobile, Health, Personal care, Entertainment, Gifts & family, Groceries, and Emergency. Admins can manage extra categories.",
+    "answer_ar": "يختار الطالب فئات مثل رسوم السكن والأكل والمغسلة والمواصلات والدراسة والجوال والصحة والعناية والترفيه والهدايا والمقاضي والطوارئ. يمكن للمسؤول إدارة فئات إضافية."
+  },
+  {
+    "id": "budget",
+    "keywords_en": ["budget", "limit", "monthly budget"],
+    "keywords_ar": ["ميزانية", "حد", "ميزانية شهرية"],
+    "question_en": "How do I set a budget?",
+    "question_ar": "كيف أحدد ميزانية؟",
+    "answer_en": "On Home tap the green Budget card, or press and hold a category icon. Set a monthly OMR limit per category and save. Alerts can appear when spending reaches the limit.",
+    "answer_ar": "من الرئيسية اضغط بطاقة الميزانية الخضراء، أو اضغط مطولاً على أيقونة فئة. عيّن حداً شهرياً بالريال لكل فئة واحفظ. قد يظهر تنبيه عند بلوغ الحد."
+  },
+  {
+    "id": "home",
+    "keywords_en": ["home", "balance", "overview"],
+    "keywords_ar": ["رئيسية", "رصيد", "نظرة"],
+    "question_en": "What is on the Home screen?",
+    "question_ar": "ماذا يوجد في الرئيسية؟",
+    "answer_en": "Home shows your greeting, notification bell, total available balance, Budget card, month selector, category wheel, income/expense/saving totals, and Bills Reminder.",
+    "answer_ar": "الرئيسية تعرض الترحيب وجرس الإشعارات والرصيد المتاح وبطاقة الميزانية والشهر وعجلة الفئات وإجمالي الدخل والمصروف والادخار وتذكير الفواتير."
+  },
+  {
+    "id": "transactions",
+    "keywords_en": ["transaction", "transactions", "history"],
+    "keywords_ar": ["معاملة", "معاملات", "سجل"],
+    "question_en": "Where can I view my transactions?",
+    "question_ar": "أين أرى معاملاتي؟",
+    "answer_en": "Open the Transactions tab on the bottom bar to see income, expenses, and savings for your account.",
+    "answer_ar": "افتح تبويب المعاملات في الشريط السفلي لعرض الدخل والمصروفات والمدخرات لحسابك."
+  },
+  {
+    "id": "bills",
+    "keywords_en": ["bill", "bills", "add bill"],
+    "keywords_ar": ["فاتورة", "فواتير"],
+    "question_en": "How do I add a bill?",
+    "question_ar": "كيف أضيف فاتورة؟",
+    "answer_en": "On Home open Bills Reminder and tap Add bill, or open the bills list. Enter name, amount, category, and due date. Unpaid bills appear in the reminder.",
+    "answer_ar": "من الرئيسية افتح تذكير الفواتير واضغط إضافة فاتورة، أو افتح قائمة الفواتير. أدخل الاسم والمبلغ والفئة وتاريخ الاستحقاق. الفواتير غير المدفوعة تظهر في التذكير."
+  },
+  {
+    "id": "pay-bill",
+    "keywords_en": ["pay bill", "mark paid", "unpaid"],
+    "keywords_ar": ["دفع", "مدفوعة", "تعليم"],
+    "question_en": "How do I pay a bill?",
+    "question_ar": "كيف أدفع فاتورة؟",
+    "answer_en": "Tap a bill on Home or in the bills list and mark it paid. Payment needs enough available balance. Paid bills move to history.",
+    "answer_ar": "اضغط فاتورة في الرئيسية أو في القائمة وعلّمها مدفوعة. يلزم رصيد كافٍ. الفواتير المدفوعة تنتقل إلى السجل."
+  },
+  {
+    "id": "overdue",
+    "keywords_en": ["overdue", "due date", "upcoming bill"],
+    "keywords_ar": ["متأخر", "استحقاق", "قادمة"],
+    "question_en": "How do overdue bills work?",
+    "question_ar": "كيف تعمل الفواتير المتأخرة؟",
+    "answer_en": "Unpaid bills past the due date are overdue. Home Bills Reminder and notifications can show upcoming (next 7 days) and overdue bills.",
+    "answer_ar": "الفاتورة غير المدفوعة بعد تاريخ الاستحقاق متأخرة. تذكير الفواتير والإشعارات تعرض الفواتير القادمة (خلال 7 أيام) والمتأخرة."
+  },
+  {
+    "id": "reports",
+    "keywords_en": ["report", "pdf", "export"],
+    "keywords_ar": ["تقرير", "pdf", "تصدير"],
+    "question_en": "How do I view reports?",
+    "question_ar": "كيف أعرض التقارير؟",
+    "answer_en": "Open the Report tab to see totals and charts. You can export a PDF of your report from that screen.",
+    "answer_ar": "افتح تبويب التقرير لعرض الإجماليات والرسوم. يمكنك تصدير PDF من تلك الشاشة."
+  },
+  {
+    "id": "notifications",
+    "keywords_en": ["notification", "bell", "alerts"],
+    "keywords_ar": ["إشعار", "جرس", "تنبيه"],
+    "question_en": "How can I manage notifications?",
+    "question_ar": "كيف أدير الإشعارات؟",
+    "answer_en": "Tap the bell on Home to open your inbox. In Settings you can enable or disable notifications and notification sound. Alerts cover low balance, budget limits, and bill reminders.",
+    "answer_ar": "اضغط الجرس في الرئيسية لفتح صندوق التنبيهات. من الإعدادات يمكن تفعيل الإشعارات والصوت أو إيقافهما. التنبيهات تشمل انخفاض الرصيد وحد الميزانية وتذكير الفواتير."
+  },
+  {
+    "id": "low-balance",
+    "keywords_en": ["low balance", "threshold"],
+    "keywords_ar": ["رصيد منخفض", "حد الرصيد"],
+    "question_en": "When do I get a Low Balance alert?",
+    "question_ar": "متى يظهر تنبيه انخفاض الرصيد؟",
+    "answer_en": "After you have at least one income transaction, if available balance is at or below your Low Balance threshold (default 10.000 OMR, changeable in Settings), a Low Balance notification is shown. New empty accounts do not get this alert.",
+    "answer_ar": "بعد تسجيل دخل واحد على الأقل، إذا أصبح الرصيد المتاح عند حد انخفاض الرصيد أو دونه (الافتراضي 10.000 ر.ع ويمكن تغييره من الإعدادات) يظهر التنبيه. الحساب الجديد الفارغ لا يحصل على هذا التنبيه."
+  },
+  {
+    "id": "settings",
+    "keywords_en": ["settings", "language", "theme", "dark"],
+    "keywords_ar": ["إعدادات", "لغة", "مظهر", "داكن"],
+    "question_en": "How can I change application settings?",
+    "question_ar": "كيف أغيّر إعدادات التطبيق؟",
+    "answer_en": "Open the Setting tab. You can change language (English/Arabic), theme, profile details, notification preferences, Help & Tutorials, and open the AI Assistant.",
+    "answer_ar": "افتح تبويب الإعدادات. يمكنك تغيير اللغة (إنجليزي/عربي) والمظهر وبيانات الملف والإشعارات ودليل المساعدة والمساعد الذكي."
+  },
+  {
+    "id": "profile",
+    "keywords_en": ["profile", "display name", "phone"],
+    "keywords_ar": ["ملف", "اسم", "جوال"],
+    "question_en": "How do I update my profile?",
+    "question_ar": "كيف أحدّث ملفي؟",
+    "answer_en": "In Settings open your profile fields to update display name and phone. Changes are saved to your Firebase user record only.",
+    "answer_ar": "من الإعدادات حدّث الاسم المعروض والجوال. الحفظ يتم في سجل مستخدمك في Firebase فقط."
+  },
+  {
+    "id": "help",
+    "keywords_en": ["help", "tutorial", "guide"],
+    "keywords_ar": ["مساعدة", "شرح", "دليل"],
+    "question_en": "Where are the tutorials?",
+    "question_ar": "أين الشروح؟",
+    "answer_en": "Settings → Help & Tutorials has step-by-step guides for adding expenses, budgets, bills, and notifications. They do not save real data.",
+    "answer_ar": "الإعدادات ← المساعدة والشروح تحتوي شروحاً لإضافة المصروف والميزانية والفواتير والإشعارات. لا تحفظ بيانات حقيقية."
+  },
+  {
+    "id": "onboarding",
+    "keywords_en": ["onboarding", "first time", "tutorial overlay"],
+    "keywords_ar": ["ترحيب", "أول مرة", "شرح الشاشة"],
+    "question_en": "What do new users see first?",
+    "question_ar": "ماذا يرى المستخدم الجديد أولاً؟",
+    "answer_en": "A new student may see a short welcome walkthrough, then a 4-step spotlight on Home (Add, Budget, Bills, bell). Skip or finish saves that it should not show again for that account.",
+    "answer_ar": "قد يرى الطالب الجديد شاشات ترحيب ثم شرحاً من 4 خطوات على الرئيسية (إضافة، ميزانية، فواتير، الجرس). التخطي أو الإنهاء يحفظ عدم إظهاره مرة أخرى لهذا الحساب."
+  },
+  {
+    "id": "feedback",
+    "keywords_en": ["feedback", "contact admin", "message"],
+    "keywords_ar": ["ملاحظات", "تواصل", "رسالة"],
+    "question_en": "How do I send feedback?",
+    "question_ar": "كيف أرسل ملاحظة؟",
+    "answer_en": "Students send feedback from Settings. Admins read and reply in the Feedback tab. Replies appear for the student who sent the message.",
+    "answer_ar": "يرسل الطالب الملاحظات من الإعدادات. يقرأ المسؤول ويرد من تبويب الملاحظات. الرد يظهر للطالب الذي أرسل الرسالة."
+  },
+  {
+    "id": "admin-users",
+    "keywords_en": ["admin user", "students list", "block student"],
+    "keywords_ar": ["طلاب", "قائمة المستخدمين", "حظر طالب"],
+    "question_en": "What can an admin do with users?",
+    "question_ar": "ماذا يفعل المسؤول بالمستخدمين؟",
+    "answer_en": "Admins open the User tab to search students and block or unblock accounts. They cannot use this to view another student’s private wallet as a student.",
+    "answer_ar": "يفتح المسؤول تبويب المستخدم للبحث عن الطلاب وحظر الحسابات أو رفع الحظر. هذا لا يفتح محفظة طالب آخر كحساب طالب."
+  },
+  {
+    "id": "admin-billers",
+    "keywords_en": ["biller", "admin biller"],
+    "keywords_ar": ["جهة", "جهات"],
+    "question_en": "What are billers?",
+    "question_ar": "ما هي الجهات؟",
+    "answer_en": "Admins add and edit billers (name and category) in the Biller tab. Students pick billers when adding some bills.",
+    "answer_ar": "يضيف المسؤول الجهات (الاسم والفئة) من تبويب الجهة. يختارها الطالب عند إضافة بعض الفواتير."
+  },
+  {
+    "id": "admin-reports",
+    "keywords_en": ["admin report"],
+    "keywords_ar": ["تقرير المسؤول"],
+    "question_en": "What admin reports exist?",
+    "question_ar": "ما تقارير المسؤول؟",
+    "answer_en": "The Admin Report tab shows aggregated student activity such as user counts. It does not replace each student’s own Report tab.",
+    "answer_ar": "تبويب تقرير المسؤول يعرض نشاطاً مجمعاً مثل عدد المستخدمين. لا يغني عن تبويب التقرير الخاص بكل طالب."
+  },
+  {
+    "id": "chatbot",
+    "keywords_en": ["chatbot", "assistant", "ai"],
+    "keywords_ar": ["شات", "مساعد", "ذكاء"],
+    "question_en": "What can the AI Assistant answer?",
+    "question_ar": "بماذا يجيب المساعد الذكي؟",
+    "answer_en": "The AI Assistant answers FAQs about Hostel Student Wallet features and how-to steps. It refuses unrelated topics. Open it from the Home chat button or Settings → AI Assistant.",
+    "answer_ar": "يجيب المساعد عن أسئلة ميزات محفظة الطالب السكني وخطوات الاستخدام، ويرفض المواضيع الأخرى. افتحه من زر المحادثة في الرئيسية أو الإعدادات ← المساعد الذكي."
+  },
+  {
+    "id": "balance-calc",
+    "keywords_en": ["available balance", "total balance", "calculate"],
+    "keywords_ar": ["رصيد متاح", "حساب الرصيد"],
+    "question_en": "How is available balance calculated?",
+    "question_ar": "كيف يُحسب الرصيد المتاح؟",
+    "answer_en": "Available balance is total income minus expenses minus savings, from your own Firebase records only.",
+    "answer_ar": "الرصيد المتاح هو إجمالي الدخل ناقص المصروفات ناقص الادخار، من سجلاتك في Firebase فقط."
+  }
+]

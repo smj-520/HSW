@@ -1,8 +1,22 @@
 import '../core/finance_calculator.dart';
+import 'savings_goal.dart';
 
 enum BillKind { electricity, internet, generic }
 
-enum TransactionKind { expense, income, saving }
+enum TransactionKind { expense, income, saving, savingWithdrawal }
+
+extension TransactionKindStorage on TransactionKind {
+  String get storageName {
+    switch (this) {
+      case TransactionKind.savingWithdrawal:
+        return 'saving_withdrawal';
+      case TransactionKind.expense:
+      case TransactionKind.income:
+      case TransactionKind.saving:
+        return name;
+    }
+  }
+}
 
 class BillItem {
   const BillItem({
@@ -41,6 +55,7 @@ class FinanceTransaction {
     required this.createdAt,
     this.note = '',
     this.category,
+    this.goalId,
   });
 
   final String id;
@@ -49,6 +64,7 @@ class FinanceTransaction {
   final DateTime createdAt;
   final String note;
   final String? category;
+  final String? goalId;
 }
 
 class HomeFinanceData {
@@ -59,6 +75,7 @@ class HomeFinanceData {
     required this.totalSaving,
     required this.bills,
     this.transactions = const [],
+    this.savingsGoals = const [],
   });
 
   final int totalBalance;
@@ -67,6 +84,7 @@ class HomeFinanceData {
   final int totalSaving;
   final List<BillItem> bills;
   final List<FinanceTransaction> transactions;
+  final List<SavingsGoal> savingsGoals;
 
   factory HomeFinanceData.empty() => const HomeFinanceData(
         totalBalance: 0,
@@ -80,6 +98,7 @@ class HomeFinanceData {
   factory HomeFinanceData.fromRecords({
     required List<FinanceTransaction> transactions,
     required List<BillItem> bills,
+    List<SavingsGoal> savingsGoals = const [],
   }) {
     final calc = FinanceCalculator.fromFinance(transactions);
     final sortedTx = [...transactions]
@@ -93,6 +112,7 @@ class HomeFinanceData {
       totalBalance: calc.availableBalance,
       bills: sortedBills,
       transactions: sortedTx,
+      savingsGoals: savingsGoals,
     );
   }
 }
@@ -123,6 +143,8 @@ TransactionKind? transactionKindFromStorage(String? raw) {
       return TransactionKind.expense;
     case 'saving':
       return TransactionKind.saving;
+    case 'saving_withdrawal':
+      return TransactionKind.savingWithdrawal;
     default:
       return null;
   }

@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import './report_widgets.dart';
+import '../constants/categories.dart';
 import '../services/app_i18n.dart';
 import '../utils/formatters.dart';
 import '../models/transaction_model.dart';
 import 'category_icon.dart';
+import 'category_status.dart';
 
 class TransactionRow extends StatelessWidget {
   const TransactionRow({super.key, required this.transaction});
@@ -27,6 +29,12 @@ class TransactionRow extends StatelessWidget {
       sign = OmrSign.plus;
       typeLabel = AppI18n.t(context, en: 'Income', ar: 'دخل');
       typeIcon = Icons.south_west_rounded;
+    } else if (transaction.isSavingWithdrawal) {
+      amountColor = const Color(0xFFD4A017);
+      accent = const Color(0xFFD4A017);
+      sign = OmrSign.minus;
+      typeLabel = AppI18n.t(context, en: 'Withdrawal', ar: 'سحب');
+      typeIcon = Icons.savings_outlined;
     } else if (transaction.isSaving) {
       amountColor = const Color(0xFFD4A017);
       accent = const Color(0xFFD4A017);
@@ -116,6 +124,8 @@ class TransactionRow extends StatelessWidget {
                   typeLabel,
                   style: TextStyle(color: Colors.grey, fontSize: 12),
                 ),
+                if (isCategoryUnavailable(transaction.category))
+                  const UnavailableTag(),
               ],
             ),
           ),
@@ -225,8 +235,9 @@ class SummaryChart extends StatelessWidget {
                         ),
                       ),
                       Expanded(
-                        child: Text(
-                          bar.name,
+                        child: CategoryNameLine(
+                          name: bar.name,
+                          categoryId: bar.categoryId,
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             color: FinanceSurface.ink(context),

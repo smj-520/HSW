@@ -1,9 +1,13 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../services/app_i18n.dart';
-import '../widgets/responsive_layout.dart';
+
 import '../models/admin_models.dart';
 import '../services/admin_services.dart';
+import '../services/app_i18n.dart';
+import '../theme/app_colors.dart';
+import '../widgets/responsive_layout.dart';
 
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
@@ -17,6 +21,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   List<FeedbackModel> feedbackList = [];
   bool isLoading = true;
   String errorMessage = '';
+  String? _replyingId;
+  final _reply = TextEditingController();
+  bool _sending = false;
 
   @override
   void initState() {
@@ -24,11 +31,19 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     loadFeedback();
   }
 
-  Future<void> loadFeedback() async {
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
+  @override
+  void dispose() {
+    _reply.dispose();
+    super.dispose();
+  }
+
+  Future<void> loadFeedback({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        isLoading = true;
+        errorMessage = '';
+      });
+    }
     try {
       final list = await _feedbackService.loadFeedbackList();
       if (!mounted) return;
@@ -45,12 +60,40 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     }
   }
 
-  void openDetail(FeedbackModel feedback) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => FeedbackDetailScreen(feedback: feedback),
-      ),
-    );
+  Future<void> sendReply(FeedbackModel item) async {
+    if (_sending) return;
+    final text = _reply.text.trim();
+    if (text.isEmpty) return;
+    final adminUid = Firebase.apps.isEmpty
+        ? ''
+        : (FirebaseAuth.instance.currentUser?.uid ?? '');
+    setState(() => _sending = true);
+    try {
+      await _feedbackService.replyToFeedback(
+        feedback: item,
+        reply: text,
+        adminUid: adminUid,
+      );
+      _reply.clear();
+      _replyingId = null;
+      await loadFeedback(showSpinner: false);
+      if (!mounted) return;
+      setState(() => _sending = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _sending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppI18n.t(
+              context,
+              en: 'Could not send reply. Check Firebase rules.',
+              ar: 'تعذر إرسال الرد. تحقق من قواعد Firebase.',
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -67,77 +110,163 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       );
     }
     if (feedbackList.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
-          'Nothing here yet',
-          style: TextStyle(color: Colors.grey, fontSize: 16),
+          AppI18n.t(context, en: 'Nothing here yet', ar: 'لا يوجد شيء هنا بعد'),
+          style: const TextStyle(color: Colors.grey, fontSize: 16),
         ),
       );
     }
 
+    final scheme = Theme.of(context).colorScheme;
     return ResponsiveContent(
       child: ListView.builder(
-      padding: EdgeInsets.all(responsivePagePaddingX(MediaQuery.sizeOf(context).width)),
-      itemCount: feedbackList.length,
-      itemBuilder: (context, index) {
-        final item = feedbackList[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: ListTile(
-            title: Text(
-              item.userName,
-              style: const TextStyle(fontWeight: FontWeight.w800),
+        padding: EdgeInsets.all(
+          responsivePagePaddingX(MediaQuery.sizeOf(context).width),
+        ),
+        itemCount: feedbackList.length,
+        itemBuilder: (context, index) {
+          final item = feedbackList[index];
+          final open = _replyingId == item.id;
+          final replied = item.hasReply;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-            subtitle: Text(
-              '${item.message}\n${DateFormat('yyyy-MM-dd').format(item.createdAt.toLocal())}  •  ${item.rating}/5',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.userName,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      _StatusChip(replied: replied),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    item.message,
+                    style: TextStyle(color: scheme.onSurface, height: 1.3),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${DateFormat('yyyy-MM-dd').format(item.createdAt.toLocal())}  •  ${item.rating}/5',
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                  ),
+                  if (replied) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      AppI18n.t(context, en: 'Your reply', ar: 'ردك'),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.homeAccent,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(item.reply!),
+                  ],
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _sending
+                          ? null
+                          : () {
+                              setState(() {
+                                if (open) {
+                                  _replyingId = null;
+                                  _reply.clear();
+                                } else {
+                                  _replyingId = item.id;
+                                  _reply.text = item.reply ?? '';
+                                }
+                              });
+                            },
+                      icon: const Icon(Icons.reply, size: 18),
+                      label: Text(
+                        AppI18n.t(context, en: 'Reply', ar: 'رد'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.homeAccent,
+                      ),
+                    ),
+                  ),
+                  if (open) ...[
+                    TextField(
+                      controller: _reply,
+                      enabled: !_sending,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        hintText: AppI18n.t(
+                          context,
+                          en: 'Write a reply',
+                          ar: 'اكتب ردًا',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ElevatedButton(
+                        onPressed: _sending ? null : () => sendReply(item),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.homeIncome,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                        child: Text(
+                          AppI18n.t(context, en: 'Send Reply', ar: 'إرسال الرد'),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            isThreeLine: true,
-            onTap: () => openDetail(item),
-          ),
-        );
-      },
-    ),
+          );
+        },
+      ),
     );
   }
 }
 
-class FeedbackDetailScreen extends StatelessWidget {
-  const FeedbackDetailScreen({super.key, required this.feedback});
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.replied});
 
-  final FeedbackModel feedback;
+  final bool replied;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        title: Text(AppI18n.t(context, en: 'Feedback', ar: 'الملاحظات')),
+    final color = replied ? AppColors.homeAccent : const Color(0xFFE0A100);
+    final label = replied
+        ? AppI18n.t(context, en: 'Replied', ar: 'تم الرد')
+        : AppI18n.t(context, en: 'Pending', ar: 'قيد الانتظار');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
       ),
-      body: ResponsiveContent(
-      child: ListView(
-        padding: EdgeInsets.all(responsivePagePaddingX(MediaQuery.sizeOf(context).width).clamp(16, 28)),
-        children: [
-          Text(
-            feedback.userName,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            DateFormat('yyyy-MM-dd HH:mm').format(feedback.createdAt.toLocal()),
-            style: const TextStyle(color: Colors.grey),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '${AppI18n.t(context, en: 'Rating', ar: 'التقييم')}: ${feedback.rating} / 5',
-          ),
-          const SizedBox(height: 16),
-          Text(feedback.message, style: const TextStyle(fontSize: 16)),
-        ],
-      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+        ),
       ),
     );
   }

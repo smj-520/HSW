@@ -6,6 +6,7 @@ import '../constants/biller_categories.dart';
 import '../models/admin_models.dart';
 import '../models/bill_model.dart';
 import '../utils/admin_logic.dart';
+import '../utils/admin_report_stats.dart';
 
 class AdminAuthService {
   AdminAuthService({UserProfileRepository? profileRepo})
@@ -60,6 +61,8 @@ class AdminUserService {
           role: (row['role'] as String?)?.toLowerCase() ?? 'user',
           isBlocked: row['blocked'] == true ||
               (row['status'] as String?)?.toLowerCase() == 'blocked',
+          createdAt: DateTime.tryParse(row['createdAt']?.toString() ?? ''),
+          lastLoginAt: DateTime.tryParse(row['lastLoginAt']?.toString() ?? ''),
         ),
       );
     });
@@ -223,53 +226,148 @@ class BillerService {
 
 class FeedbackService {
   FeedbackService({FirebaseDatabase? database})
-      : _feedback = (database ?? FirebaseDatabase.instance).ref('feedback');
+      : _feedback = (database ?? FirebaseDatabase.instance).ref('feedback'),
+        _userFeedback =
+            (database ?? FirebaseDatabase.instance).ref('userFeedback');
 
   final DatabaseReference _feedback;
+  final DatabaseReference _userFeedback;
+
+  Map<String, Object?> _payload({
+    required String uid,
+    required String userName,
+    required String message,
+    required int rating,
+    required String createdAt,
+    String? reply,
+    String? replyAt,
+    String? replyBy,
+  }) {
+    return {
+      'uid': uid,
+      'userName': userName,
+      'message': message.trim(),
+      'rating': rating,
+      'createdAt': createdAt,
+      'reply': ?reply,
+      'replyAt': ?replyAt,
+      'replyBy': ?replyBy,
+    };
+  }
+
+  FeedbackModel? _parseOne(String id, Object? raw) {
+    if (raw is! Map) return null;
+    final row = raw.map((k, dynamic v) => MapEntry(k.toString(), v));
+    final message = (row['message'] as String?)?.trim() ?? '';
+    if (message.isEmpty) return null;
+    final ratingRaw = row['rating'];
+    final rating = ratingRaw is int
+        ? ratingRaw
+        : int.tryParse(ratingRaw?.toString() ?? '') ?? 0;
+    final reply = (row['reply'] as String?)?.trim();
+    return FeedbackModel(
+      id: id,
+      uid: row['uid']?.toString() ?? '',
+      userName: (row['userName'] as String?)?.trim().isNotEmpty == true
+          ? row['userName'].toString()
+          : 'User',
+      message: message,
+      rating: rating.clamp(1, 5),
+      createdAt: DateTime.tryParse(row['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      reply: (reply == null || reply.isEmpty) ? null : reply,
+      replyAt: DateTime.tryParse(row['replyAt']?.toString() ?? ''),
+    );
+  }
 
   Future<void> addFeedback({
     required String uid,
     required String userName,
     required String message,
     required int rating,
-  }) {
-    return _feedback.push().set({
-      'uid': uid,
-      'userName': userName,
-      'message': message.trim(),
-      'rating': rating,
-      'createdAt': DateTime.now().toUtc().toIso8601String(),
+  }) async {
+    final createdAt = DateTime.now().toUtc().toIso8601String();
+    final ref = _feedback.push();
+    final id = ref.key;
+    if (id == null || id.isEmpty) {
+      throw StateError('Could not create feedback');
+    }
+    final row = _payload(
+      uid: uid,
+      userName: userName,
+      message: message,
+      rating: rating,
+      createdAt: createdAt,
+    );
+    await ref.set(row);
+    await _userFeedback.child(uid).child(id).set(row);
+  }
+
+  Future<void> replyToFeedback({
+    required FeedbackModel feedback,
+    required String reply,
+    required String adminUid,
+  }) async {
+    final text = reply.trim();
+    if (text.isEmpty) {
+      throw FormatException('Please write a reply');
+    }
+    final replyAt = DateTime.now().toUtc().toIso8601String();
+    final row = _payload(
+      uid: feedback.uid,
+      userName: feedback.userName,
+      message: feedback.message,
+      rating: feedback.rating,
+      createdAt: feedback.createdAt.toUtc().toIso8601String(),
+      reply: text,
+      replyAt: replyAt,
+      replyBy: adminUid,
+    );
+    await _feedback.child(feedback.id).update({
+      'reply': text,
+      'replyAt': replyAt,
+      'replyBy': adminUid,
     });
+    if (feedback.uid.isNotEmpty) {
+      try {
+        await _userFeedback.child(feedback.uid).child(feedback.id).set(row);
+      } catch (_) {
+        await _userFeedback.child(feedback.uid).child(feedback.id).update(row);
+      }
+    }
   }
 
   Future<List<FeedbackModel>> loadFeedbackList() async {
     final snapshot = await _feedback.get();
-    final value = snapshot.value;
-    if (value is! Map) return [];
+    final list = _parseMap(snapshot.value);
+    for (final item in list) {
+      if (item.uid.isEmpty) continue;
+      _userFeedback.child(item.uid).child(item.id).update({
+        'uid': item.uid,
+        'userName': item.userName,
+        'message': item.message,
+        'rating': item.rating,
+        'createdAt': item.createdAt.toUtc().toIso8601String(),
+        if (item.reply != null) 'reply': item.reply,
+        if (item.replyAt != null)
+          'replyAt': item.replyAt!.toUtc().toIso8601String(),
+      }).catchError((Object _) {});
+    }
+    return list;
+  }
 
+  Future<List<FeedbackModel>> loadUserFeedback(String uid) async {
+    if (uid.isEmpty) return [];
+    final snapshot = await _userFeedback.child(uid).get();
+    return _parseMap(snapshot.value);
+  }
+
+  List<FeedbackModel> _parseMap(Object? value) {
+    if (value is! Map) return [];
     final list = <FeedbackModel>[];
     value.forEach((key, dynamic raw) {
-      if (raw is! Map) return;
-      final row = raw.map((k, dynamic v) => MapEntry(k.toString(), v));
-      final message = (row['message'] as String?)?.trim() ?? '';
-      if (message.isEmpty) return;
-      final ratingRaw = row['rating'];
-      final rating = ratingRaw is int
-          ? ratingRaw
-          : int.tryParse(ratingRaw?.toString() ?? '') ?? 0;
-      list.add(
-        FeedbackModel(
-          id: key.toString(),
-          uid: row['uid']?.toString() ?? '',
-          userName: (row['userName'] as String?)?.trim().isNotEmpty == true
-              ? row['userName'].toString()
-              : 'User',
-          message: message,
-          rating: rating.clamp(1, 5),
-          createdAt: DateTime.tryParse(row['createdAt']?.toString() ?? '') ??
-              DateTime.fromMillisecondsSinceEpoch(0),
-        ),
-      );
+      final parsed = _parseOne(key.toString(), raw);
+      if (parsed != null) list.add(parsed);
     });
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
@@ -280,11 +378,13 @@ class ReportService {
   ReportService({FirebaseDatabase? database})
       : _payments = (database ?? FirebaseDatabase.instance).ref('payments'),
         _finance = (database ?? FirebaseDatabase.instance).ref('finance'),
-        _billReports = (database ?? FirebaseDatabase.instance).ref('billReports');
+        _billReports = (database ?? FirebaseDatabase.instance).ref('billReports'),
+        _budgets = (database ?? FirebaseDatabase.instance).ref('budgets');
 
   final DatabaseReference _payments;
   final DatabaseReference _finance;
   final DatabaseReference _billReports;
+  final DatabaseReference _budgets;
 
   Future<void> addPayment({
     required String uid,
@@ -484,5 +584,67 @@ class ReportService {
     }
     bills.sort((a, b) => a.dueDate.compareTo(b.dueDate));
     return bills;
+  }
+
+  Future<List<BudgetStatRow>> loadBudgetStatRows() async {
+    final rows = <BudgetStatRow>[];
+    try {
+      final snapshot = await _budgets.get();
+      final value = snapshot.value;
+      if (value is! Map) return rows;
+      value.forEach((uidKey, dynamic userRaw) {
+        if (userRaw is! Map) return;
+        final uid = uidKey.toString();
+        userRaw.forEach((_, dynamic raw) {
+          if (raw is! Map) return;
+          final row = raw.map((k, dynamic v) => MapEntry(k.toString(), v));
+          final amount = _asAmount(row['amountBaisa']);
+          if (amount <= 0) return;
+          rows.add(
+            BudgetStatRow(
+              uid: uid,
+              amountBaisa: amount,
+              category: row['category']?.toString(),
+              date: _asDate(row['date']),
+            ),
+          );
+        });
+      });
+    } catch (_) {}
+    return rows;
+  }
+
+  Future<List<ExpenseStatRow>> loadExpenseStatRows() async {
+    final rows = <ExpenseStatRow>[];
+    try {
+      final snapshot = await _finance.get();
+      final value = snapshot.value;
+      if (value is! Map) return rows;
+      value.forEach((uidKey, dynamic userRaw) {
+        if (userRaw is! Map) return;
+        final uid = uidKey.toString();
+        final user = userRaw.map((k, dynamic v) => MapEntry(k.toString(), v));
+        final txsRaw = user['transactions'];
+        if (txsRaw is! Map) return;
+        txsRaw.forEach((_, dynamic raw) {
+          if (raw is! Map) return;
+          final row = raw.map((k, dynamic v) => MapEntry(k.toString(), v));
+          if ((row['kind']?.toString() ?? '') != 'expense') return;
+          final amount = _asAmount(row['amountBaisa'] ?? row['amount']);
+          if (amount <= 0) return;
+          final when = _asDate(row['createdAt']) ?? _asDate(row['date']);
+          if (when == null) return;
+          rows.add(
+            ExpenseStatRow(
+              uid: uid,
+              amountBaisa: amount,
+              at: when,
+              category: row['category']?.toString(),
+            ),
+          );
+        });
+      });
+    } catch (_) {}
+    return rows;
   }
 }

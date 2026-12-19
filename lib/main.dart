@@ -14,6 +14,7 @@ import './screens/auth_session_router.dart';
 import './screens/login_screen.dart';
 import './theme/app_theme.dart';
 import './services/bill_reminder_service.dart';
+import './widgets/in_app_notification_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,7 +57,13 @@ class MyApp extends StatelessWidget {
             return Directionality(
               textDirection:
                   settings.isArabic ? TextDirection.rtl : TextDirection.ltr,
-              child: child ?? const SizedBox.shrink(),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  child ?? const SizedBox.shrink(),
+                  const InAppNotificationBannerHost(),
+                ],
+              ),
             );
           },
           localizationsDelegates: const [

@@ -12,6 +12,13 @@ abstract final class AdminMessages {
 
 String normalizeBillerName(String name) => name.trim().toLowerCase();
 
+bool loggedInWithin30Days(DateTime? lastLoginAt, [DateTime? now]) {
+  if (lastLoginAt == null) return false;
+  final clock = (now ?? DateTime.now()).toUtc();
+  final cutoff = clock.subtract(const Duration(days: 30));
+  return !lastLoginAt.toUtc().isBefore(cutoff);
+}
+
 bool isDuplicateBillerName({
   required String name,
   required Iterable<BillerModel> existing,

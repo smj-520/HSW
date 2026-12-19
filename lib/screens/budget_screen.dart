@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/budget_calculator.dart';
 import '../models/budget_models.dart';
 import '../models/home_finance_data.dart';
+import '../services/analytics_service.dart';
 import '../services/app_i18n.dart';
 import '../services/budget_service.dart';
 import '../services/finance_repository.dart';
@@ -34,6 +35,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
   @override
   void initState() {
     super.initState();
+    AnalyticsService().log(AnalyticsService.pageBudget);
     _listen();
   }
 
@@ -255,16 +257,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                                       calc.overAllocatedBy,
                                     ),
                                   ),
-                                if (!calc.hasIncome) ...[
-                                  _BlockedAddCard(
-                                    messageEn: BudgetCalculator.addIncomeFirstMessage,
-                                    messageAr: 'أضف دخلك أولاً',
-                                    buttonEn: 'Add income',
-                                    buttonAr: 'إضافة دخل',
-                                    onPressed: openAddIncome,
-                                  ),
-                                  const SizedBox(height: 20),
-                                ] else if (!calc.hasBalance) ...[
+                                if (calc.hasIncome && !calc.hasBalance) ...[
                                   _BlockedAddCard(
                                     messageEn: BudgetCalculator.addBalanceFirstMessage,
                                     messageAr: 'رصيدك الحالي 0. أضف دخلاً لزيادة الرصيد.',

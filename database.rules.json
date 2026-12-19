@@ -18,16 +18,22 @@
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
         ".write": "auth != null && auth.uid === $uid",
+        "savingsGoals": {
+          "$goalId": {
+            ".validate": "!newData.exists() || (newData.hasChild('name') && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.hasChild('targetBaisa') && newData.child('targetBaisa').isNumber() && newData.child('targetBaisa').val() > 0)"
+          }
+        },
         "transactions": {
           "$txId": {
-            ".validate": "!newData.exists() || (newData.hasChild('amountBaisa') && newData.child('amountBaisa').isNumber() && newData.child('amountBaisa').val() > 0 && newData.hasChild('kind') && (newData.child('kind').val() === 'income' || newData.child('kind').val() === 'expense' || newData.child('kind').val() === 'saving'))"
+            ".validate": "!newData.exists() || (newData.hasChild('amountBaisa') && newData.child('amountBaisa').isNumber() && newData.child('amountBaisa').val() > 0 && newData.hasChild('kind') && (newData.child('kind').val() === 'income' || newData.child('kind').val() === 'expense' || newData.child('kind').val() === 'saving' || newData.child('kind').val() === 'saving_withdrawal'))"
           }
         }
       }
     },
     "budgets": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
       "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
         ".write": "auth != null && auth.uid === $uid",
         "$budgetId": {
           ".validate": "!newData.exists() || (newData.hasChild('amountBaisa') && newData.child('amountBaisa').isNumber() && newData.child('amountBaisa').val() > 0)"
@@ -43,7 +49,7 @@
           ".validate": "newData.isString() && newData.val().length > 0"
         },
         "category": {
-          ".validate": "newData.isString() && (newData.val() === 'hostel_fees' || newData.val() === 'mess_food' || newData.val() === 'laundry' || newData.val() === 'transport' || newData.val() === 'study' || newData.val() === 'mobile' || newData.val() === 'health' || newData.val() === 'personal_care' || newData.val() === 'entertainment' || newData.val() === 'gifts_family' || newData.val() === 'groceries' || newData.val() === 'emergency')"
+          ".validate": "newData.isString() && newData.val().length > 0 && (newData.val() === 'hostel_fees' || newData.val() === 'mess_food' || newData.val() === 'laundry' || newData.val() === 'transport' || newData.val() === 'study' || newData.val() === 'mobile' || newData.val() === 'health' || newData.val() === 'personal_care' || newData.val() === 'entertainment' || newData.val() === 'gifts_family' || newData.val() === 'groceries' || newData.val() === 'emergency' || root.child('expenseCategories').child(newData.val()).exists())"
         }
       }
     },
@@ -55,9 +61,36 @@
       ".read": "auth != null",
       ".write": "auth != null"
     },
+    "analytics": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
+      "$eventId": {
+        ".write": "auth != null && newData.child('uid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['uid', 'type', 'at']) && newData.child('uid').isString() && newData.child('type').isString() && newData.child('at').isString()"
+      }
+    },
+    "expenseCategories": {
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
+      "$categoryId": {
+        ".validate": "!newData.exists() || (newData.hasChild('name') && newData.child('name').isString() && newData.child('name').val().length > 0)"
+      }
+    },
+    "expenseCategoryNames": {
+      ".read": "auth != null",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')"
+    },
     "feedback": {
-      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
-      ".write": "auth != null"
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
+      ".write": "auth != null",
+      "$feedbackId": {
+        ".write": "auth != null"
+      }
+    },
+    "userFeedback": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'Admin')"
+      }
     },
     "otps": {
       "$otpId": {

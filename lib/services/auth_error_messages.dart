@@ -1,13 +1,14 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import './app_i18n.dart';
+import '../utils/email_uniqueness.dart';
 
 String authErrorMessage(FirebaseAuthException e) {
   switch (e.code) {
     case 'email-already-in-use':
       return AppI18n.ts(
-        en: 'This Gmail is already registered. Try signing in.',
-        ar: 'هذا Gmail مسجّل مسبقًا. جرّب تسجيل الدخول.',
+        en: kEmailAlreadyRegistered,
+        ar: 'هذا البريد مسجّل مسبقاً.',
       );
     case 'invalid-email':
       return AppI18n.ts(
